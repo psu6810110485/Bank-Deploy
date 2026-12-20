@@ -103,3 +103,96 @@ ifndef PROJECT_ID
 else ifndef ZONE
 	$(error ZONE is undefined)
 endif
+
+# =============================================================================
+# Cloud Team — GCP Deployment, IaC, Scaling, Backup & FinOps Targets
+# =============================================================================
+GCP_PROJECT_ID ?= your-gcp-project-id
+REGION         ?= asia-southeast1
+ZONE           ?= asia-southeast1-a
+GKE_CLUSTER    ?= bank-of-anthos-cluster
+AR_REPO        ?= bank-of-anthos
+TF_DIR         ?= terraform-gke
+LOADTEST_USERS ?= 50
+
+.PHONY: help-cloud-team tf-init tf-plan tf-apply tf-destroy gke-auth \
+        build-frontend deploy-gke deploy-extras status loadtest loadtest-stop \
+        backup-now clean
+
+help-cloud-team:
+	@echo "Cloud Team GCP Targets:"
+	@echo "  make tf-init        - Initialize Terraform in $(TF_DIR)"
+	@echo "  make tf-plan        - Preview Terraform changes"
+	@echo "  make tf-apply       - Provision GCP resources (GKE, AR, IAM, Backup, Monitoring)"
+	@echo "  make tf-destroy     - Destroy all Terraform-managed GCP resources (FinOps)"
+	@echo "  make gke-auth       - Configure kubectl credentials for $(GKE_CLUSTER)"
+	@echo "  make build-frontend - Build & push frontend image via Cloud Build"
+	@echo "  make deploy-gke     - Deploy Bank of Anthos + Cloud Team extras to GKE"
+	@echo "  make deploy-extras  - Apply HPA autoscaling & DB backup CronJob"
+	@echo "  make status         - Show pods, services (External IP), and HPA status"
+	@echo "  make loadtest       - Ramp up Locust loadgenerator (USERS=$(LOADTEST_USERS), 3 replicas)"
+	@echo "  make loadtest-stop  - Reset loadgenerator back to default (USERS=5, 1 replica)"
+	@echo "  make backup-now     - Trigger an immediate PostgreSQL backup job to GCS"
+	@echo "  make clean          - Remove Kubernetes workloads from the active cluster"
+
+tf-init:
+	cd $(TF_DIR) && terraform init
+
+tf-plan:
+	cd $(TF_DIR) && terraform plan
+
+tf-apply:
+	cd $(TF_DIR) && terraform apply
+
+tf-destroy:
+	cd $(TF_DIR) && terraform destroy
+
+gke-auth:
+	gcloud container clusters get-credentials $(GKE_CLUSTER) \
+		--zone=$(ZONE) --project=$(GCP_PROJECT_ID)
+
+build-frontend:
+	gcloud builds submit --project=$(GCP_PROJECT_ID) \
+		--config=cloudbuild.yaml \
+		--substitutions=_REGION=$(REGION),_ZONE=$(ZONE),_CLUSTER_NAME=$(GKE_CLUSTER),_AR_REPO=$(AR_REPO) .
+
+deploy-gke:
+	kubectl apply -f extras/jwt/jwt-secret.yaml
+	kubectl apply -f kubernetes-manifests/
+	kubectl apply -f k8s-extras/hpa-frontend.yaml
+	kubectl apply -f k8s-extras/hpa-ledgerwriter.yaml
+	kubectl apply -f k8s-extras/backup-cronjob.yaml
+
+deploy-extras:
+	kubectl apply -f k8s-extras/hpa-frontend.yaml
+	kubectl apply -f k8s-extras/hpa-ledgerwriter.yaml
+	kubectl apply -f k8s-extras/backup-cronjob.yaml
+
+status:
+	@echo "=== Pods ==="
+	kubectl get pods
+	@echo "=== Frontend Service (External IP) ==="
+	kubectl get svc frontend
+	@echo "=== HorizontalPodAutoscalers ==="
+	kubectl get hpa
+
+loadtest:
+	kubectl set env deployment/loadgenerator USERS=$(LOADTEST_USERS)
+	kubectl scale deployment/loadgenerator --replicas=3
+	@echo "Load test started (USERS=$(LOADTEST_USERS), replicas=3). Run 'kubectl get hpa -w' to watch scaling."
+
+loadtest-stop:
+	kubectl set env deployment/loadgenerator USERS=5
+	kubectl scale deployment/loadgenerator --replicas=1
+	@echo "Load test reset to default (USERS=5, replicas=1)."
+
+backup-now:
+	kubectl create job --from=cronjob/db-backup db-backup-manual-$$(date +%Y%m%d%H%M%S)
+	kubectl get jobs -l app=db-backup
+
+clean:
+	-kubectl delete -f k8s-extras/hpa-frontend.yaml --ignore-not-found
+	-kubectl delete -f k8s-extras/hpa-ledgerwriter.yaml --ignore-not-found
+	-kubectl delete -f k8s-extras/backup-cronjob.yaml --ignore-not-found
+	-kubectl delete -f kubernetes-manifests/ --ignore-not-found
+	-kubectl delete -f extras/jwt/jwt-secret.yaml --ignore-not-found

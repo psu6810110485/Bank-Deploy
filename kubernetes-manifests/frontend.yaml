@@ -66,10 +66,12 @@ spec:
         - env:
             - name: VERSION
               value: v0.6.11
+            - name: BANK_NAME
+              value: "Cloud Team"
             - name: PORT
               value: "8080"
             - name: ENABLE_TRACING
-              value: "true"
+              value: "false"
             - name: SCHEME
               value: http
             - name: LOG_LEVEL

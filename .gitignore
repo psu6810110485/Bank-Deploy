@@ -214,3 +214,14 @@ go/
 
 # GitHub Actions Google Cloud credentials JSON
 gha-creds-*.json
+
+# Cloud Team: prevent Terraform secrets/vars and GCP keys from being committed
+terraform.tfvars
+*.auto.tfvars
+!*.tfvars.example
+*.tfplan
+tfplan
+*-key.json
+*-sa-key.json
+credentials*.json
+service-account*.json
