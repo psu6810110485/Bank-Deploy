@@ -38,7 +38,7 @@ steps:
 
   # 3. Optionally deploy the newly built image to GKE
   - id: deploy-to-gke
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    name: gcr.io/cloud-builders/kubectl
     entrypoint: bash
     args:
       - -ceu
