@@ -33,6 +33,12 @@ locals {
   ])
 }
 
+# Terraform needs this API to manage the others, so it is enabled first.
+resource "google_project_service" "resource_manager" {
+  service            = "cloudresourcemanager.googleapis.com"
+  disable_on_destroy = false
+}
+
 resource "google_project_service" "required" {
   for_each = local.required_apis
 
@@ -41,4 +47,6 @@ resource "google_project_service" "required" {
   # Leave the APIs enabled after `terraform destroy`: other things in the
   # project may still depend on them, and an enabled API costs nothing by itself.
   disable_on_destroy = false
+
+  depends_on = [google_project_service.resource_manager]
 }
