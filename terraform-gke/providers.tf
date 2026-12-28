@@ -1,0 +1,44 @@
+# Cloud Team - Phase 2: Terraform providers and required GCP APIs.
+
+terraform {
+  required_version = ">= 1.5"
+
+  required_providers {
+    google = {
+      source  = "hashicorp/google"
+      version = "~> 8.0"
+    }
+  }
+}
+
+provider "google" {
+  project = var.project_id
+  region  = var.region
+  zone    = var.zone
+}
+
+# APIs used by this phase and the later ones (GKE, registry, IAM, backup, alerts).
+locals {
+  required_apis = toset([
+    "artifactregistry.googleapis.com",
+    "cloudbuild.googleapis.com",
+    "cloudtrace.googleapis.com",
+    "compute.googleapis.com",
+    "container.googleapis.com",
+    "iam.googleapis.com",
+    "logging.googleapis.com",
+    "monitoring.googleapis.com",
+    "pubsub.googleapis.com",
+    "storage.googleapis.com",
+  ])
+}
+
+resource "google_project_service" "required" {
+  for_each = local.required_apis
+
+  service = each.value
+
+  # Leave the APIs enabled after `terraform destroy`: other things in the
+  # project may still depend on them, and an enabled API costs nothing by itself.
+  disable_on_destroy = false
+}
