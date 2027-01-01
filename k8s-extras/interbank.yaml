@@ -1,0 +1,78 @@
+# Cloud Team - Phase 8: runs src/interbank/interbank.py, which moves transfers
+# between Bank A and Bank B. The code is loaded from the ConfigMap "interbank-code";
+# the command that creates it is in README2.md.
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: interbank
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: interbank-config
+  namespace: interbank
+data:
+  BANK_A_NAME: "Bank A"
+  BANK_B_NAME: "Bank B"
+  # Same numbers as LOCAL_ROUTING_NUM in k8s-extras/banks/.
+  BANK_A_ROUTING_NUM: "883745000"
+  BANK_B_ROUTING_NUM: "883745001"
+  # Public demo password from kubernetes-manifests/ledger-db.yaml, not a real secret.
+  BANK_A_LEDGER_DB_URL: "postgresql://admin:password@ledger-db.bank-a.svc.cluster.local:5432/postgresdb"
+  BANK_B_LEDGER_DB_URL: "postgresql://admin:password@ledger-db.bank-b.svc.cluster.local:5432/postgresdb"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: interbank
+  namespace: interbank
+spec:
+  replicas: 1
+  # Stop the old pod before starting a new one.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: interbank
+  template:
+    metadata:
+      labels:
+        app: interbank
+    spec:
+      # This program never calls the Kubernetes API.
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 5
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: interbank
+          # Reuses the contacts image because it already has Python and psycopg2.
+          image: us-central1-docker.pkg.dev/bank-of-anthos-ci/bank-of-anthos/contacts:v0.6.11@sha256:67be31ff16e6e8de0ca0f8ee8fa9c23a900d89b2127d9877e69c488384ef8c2a
+          command: ["python", "/code/interbank.py"]
+          envFrom:
+            - configMapRef:
+                name: interbank-config
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - all
+          volumeMounts:
+            - name: code
+              mountPath: /code
+              readOnly: true
+      volumes:
+        - name: code
+          configMap:
+            name: interbank-code
