@@ -17,7 +17,7 @@
 
 1. **รับผู้ใช้ได้มากขึ้น:** ใช้ VM รัน Locust (โปรแกรมจำลองผู้ใช้) ยิงเข้า Load Balancer เพื่อโชว์ autoscaling
 2. **มีหลายธนาคาร:** deploy แอปชุดเดิม 2 ครั้งใน cluster เดียว แยก namespace เป็น `bank-a` และ `bank-b`
-3. **โอนเงินข้ามธนาคาร (Phase 8):** ทำหลังงานหลักเสร็จ ถ้าไม่ทันเที่ยงวันที่ 2 ม.ค. ให้นำเสนอเป็นแผนต่อยอด
+3. **โอนเงินข้ามธนาคาร (Phase 8):** พัสกรทำใน branch แยก `feat/interbank` และรวมเมื่อระบบหลักทำงานแล้วเท่านั้น ถ้าไม่ทันภายในวันที่ 2 ม.ค. ให้นำเสนอเป็นแผนต่อยอด
 
 ใช้ cluster เดียวเพื่อคุมค่าใช้จ่ายและให้ทันเวลา **ยังต้องถามอาจารย์** ว่า 2 ธนาคารใน cluster เดียวพอไหม และข้อ 3 เป็นข้อบังคับหรือไม่
 
@@ -69,7 +69,7 @@ Bank-Deploy/
 | 5 | Backup, Snapshot | 🟡 Terraform เสร็จ เหลือ CronJob และดิสก์ถาวร | ❌ |
 | 6 | Pub/Sub, Alert, Cloud Function | ❌ | ❌ |
 | 7 | หน้าเว็บ image ของทีม, HPA, deploy 2 ธนาคาร, VM ยิงโหลด | 🟡 VM เสร็จ ที่เหลือยังไม่เริ่ม | ❌ |
-| 8 | โอนเงินข้ามธนาคาร (ทำถ้าทัน) | ❌ | ❌ |
+| 8 | โอนเงินข้ามธนาคาร (ทำถ้าทัน) | ❌ วางแผนแล้ว | ❌ |
 
 ก่อน Phase 2 ทีมเคยลอง deploy บน cluster ชั่วคราวชื่อ `bank-test` จนทั้ง 9 ส่วนทำงาน แล้วลบทิ้งเพื่อประหยัดเครดิต
 
@@ -204,12 +204,18 @@ flowchart LR
 
 ### โอนเงินข้ามธนาคาร (Phase 8 ทำถ้าทัน)
 
-1. ผู้ใช้ธนาคาร A เลือกโอนไปธนาคาร B หน้าเว็บส่งเลข routing ของ B ไปที่ `ledgerwriter` ซึ่งรองรับอยู่แล้ว เงินฝั่ง A จึงถูกหัก
-2. `interbank` อ่านรายการที่โอนออกไป B จาก `ledger-db` ของ A
-3. `interbank` บันทึกเงินเข้าใน `ledger-db` ของ B พร้อมจดเลขรายการที่ทำแล้วใน transaction เดียวกัน เพื่อกันเงินเข้าซ้ำ
+1. ผู้ใช้ธนาคาร A เลือกธนาคารปลายทางเป็น B ในหน้าโอนเงิน แล้วกรอกเลขบัญชีกับจำนวนเงิน
+2. `ledgerwriter` ของ A ตรวจยอดและหักเงิน ส่วนนี้ระบบเดิมรองรับอยู่แล้ว จึงไม่ต้องแก้โค้ด Java
+3. `interbank` ตรวจ `ledger-db` ของ A ทุก 1–2 วินาที หารายการที่โอนไป B
+4. `interbank` บันทึกเงินเข้าใน `ledger-db` ของ B พร้อมจดเลขรายการที่ทำแล้วใน transaction เดียวกัน เงินจึงไม่เข้าซ้ำ
+5. ผู้ใช้ B รีเฟรชหน้าเว็บแล้วเห็นเงินเข้า การโอนจาก B ไป A ทำงานแบบเดียวกัน
 
-- หน้าเว็บตอนนี้ล็อกปลายทางเป็นธนาคารตัวเอง จึงต้องเพิ่มช่องเลือกธนาคาร
+- ถ้า `interbank` ล่ม เงินไม่หาย เพราะรายการยังอยู่ใน `ledger-db` ของต้นทาง เมื่อกลับมาจะทำต่อ
+- ถ้าหน้าเว็บไม่ได้ส่งธนาคารปลายทางมา ให้ถือว่าโอนภายในธนาคารเดิม สคริปต์ Locust จึงใช้ต่อได้
 - ไม่ใช้ Pub/Sub กับการโอน เพื่อลดจุดที่พังได้ ส่วน Pub/Sub ใช้กับการแจ้งเตือน
+- `interbank` ทำงานภายใน cluster ไม่ใช้ IP สาธารณะ
+
+**ข้อจำกัดของรุ่นแรก:** ถ้าโอนไปเลขบัญชีที่ไม่มีจริง เงินจะไม่ถูกคืน (ระบบเดิมก็ไม่ตรวจเลขบัญชี) และยังบันทึกผู้รับต่างธนาคารเป็นรายชื่อไม่ได้
 
 ---
 
@@ -224,7 +230,7 @@ flowchart LR
 | **Branch** | `feat/member1-infra` | `feat/member2-k8s-services` | `feat/member3-cicd-observability` |
 | **Phase** | 4, 5 และ VM ของ 7 | 7 และส่วน k8s ของ 5 | 6 และ Cloud Build |
 
-**Phase 8 ยังไม่มีเจ้าของ** ให้ตกลงกันหลังงานหลักเสร็จ ไฟล์ที่เกี่ยวข้องคือ `src/interbank/`, `k8s-extras/interbank.yaml`, `src/frontend/frontend.py` และหน้าโอนเงินใน `src/frontend/templates/`
+**Phase 8 เป็นของพัสกร** ทำใน branch `feat/interbank` เพื่อนไม่ต้องแก้อะไรเพิ่ม แต่ห้ามแก้ไฟล์ของ Phase 8 ในตารางด้านล่าง
 
 ### เจ้าของไฟล์
 
@@ -239,6 +245,9 @@ flowchart LR
 | `terraform-gke/` ไฟล์อื่นที่มีอยู่แล้ว | ดูแล | – |
 | `k8s-extras/banks/bank-a.yaml`, `bank-b.yaml` | สร้างใหม่ | namespace และ ConfigMap `environment-config` ของแต่ละธนาคาร |
 | `kubernetes-manifests/config.yaml` | แก้ | เอา service account ของโปรเจกต์ Google ออก และย้าย `environment-config` ไปไว้ในไฟล์ของแต่ละธนาคาร |
+| `src/interbank/` | สร้างใหม่ (Phase 8) | โปรแกรมย้ายรายการโอนระหว่างธนาคาร |
+| `k8s-extras/interbank.yaml` | สร้างใหม่ (Phase 8) | deploy `interbank` 1 pod |
+| `src/frontend/frontend.py`, `templates/index.html`, `static/scripts/index.js` | แก้ (Phase 8) | ช่องเลือกธนาคารปลายทาง |
 | `.gitignore`, `README2.md` | ดูแล | – |
 | **อาณกร** | | |
 | `k8s-extras/frontend-gke.yaml` | สร้างใหม่ | หน้าเว็บที่ใช้ image ของทีม |
@@ -270,6 +279,8 @@ flowchart LR
 | เลข routing (`LOCAL_ROUTING_NUM`) | A = `883745000`, B = `883745001` | พัสกร | อาณกร |
 | ชื่อธนาคาร (`BANK_NAME`) | `Cloud Team Bank A` และ `Cloud Team Bank B` | พัสกร | อาณกร |
 | Secret กุญแจ JWT | `jwt-key` แยกกุญแจคนละชุดในแต่ละ namespace | อาณกร (ผ่าน `Makefile`) | แอป |
+| ธนาคารปลายทาง (Phase 8) | `PEER_BANK_NAME` และ `PEER_ROUTING_NUM` ใน `environment-config` | พัสกร | หน้าเว็บ |
+| Namespace ของตัวกลางโอนเงิน (Phase 8) | `interbank` | พัสกร | พัสกร |
 | VM ยิงโหลด | `loadtest-vm` | พัสกร | อาณกร |
 | ไฟล์ Locust บน VM | `/opt/loadtest/locustfile.py` | พัสกร | อาณกร |
 | Service account ของ Cloud Build | `cloudbuild-deployer` | พัสกร | ชินดนัย |
@@ -292,7 +303,7 @@ flowchart LR
 | 3 ม.ค. | ทดสอบทั้งระบบอีกรอบ เก็บภาพและวิดีโอ ซ้อมนำเสนอ | ทุกคน | มี |
 | 4 ม.ค. | เปิด cluster ล่วงหน้าอย่างน้อย 1 ชั่วโมง แล้วนำเสนอ | ทุกคน | มี |
 
-ไม่มีวันสำรองแล้ว หลังเที่ยงวันที่ 2 ม.ค. ให้แก้เฉพาะจุดที่พัง ไม่เพิ่มงานใหม่ และเก็บวิดีโอไว้ใช้แทนถ้าระบบมีปัญหาวันจริง
+ไม่มีวันสำรองแล้ว หลังเที่ยงวันที่ 2 ม.ค. ให้แก้เฉพาะจุดที่พัง ไม่เพิ่มงานใหม่ ยกเว้น Phase 8 ที่รวมได้ภายในวันที่ 2 ม.ค. ถ้าระบบหลักผ่านการทดสอบรอบแรกแล้ว และเก็บวิดีโอไว้ใช้แทนถ้าระบบมีปัญหาวันจริง
 
 ### การรวมงาน
 
@@ -483,6 +494,8 @@ branch ของฉันคือ feat/member2-k8s-services แตกจาก 
 - แก้ได้เฉพาะ: k8s-extras/ (ยกเว้น banks/), kubernetes-manifests/ (ยกเว้น config.yaml), src/frontend/Dockerfile, Makefile
 - ห้ามรัน terraform apply/destroy และห้ามสร้างหรือลบของบน GCP
 - ห้ามใส่ Project ID จริง กุญแจ หรือรหัสผ่านใหม่ลงไฟล์ ให้ใช้ PROJECT_ID เป็นตัวแทน
+- ห้ามแก้ไฟล์ของ Phase 8 (src/frontend/frontend.py, templates, static และ k8s-extras/interbank.yaml) เพราะพัสกรทำอยู่
+- ห้ามเพิ่ม Service แบบ LoadBalancer นอกจาก frontend เพราะโควตา IP เต็มพอดี
 - ห้ามเขียน namespace ตายตัวใน manifest ให้ Makefile ส่ง -n bank-a หรือ -n bank-b ตอน apply
 - k8s-extras/banks/bank-a.yaml และ bank-b.yaml เป็นของพัสกร มี Namespace และ ConfigMap environment-config
   (LOCAL_ROUTING_NUM, PUB_KEY_PATH, BANK_NAME) ถ้ายังไม่มีให้เขียนอ้างถึงได้เลย ห้ามสร้างเอง
@@ -639,6 +652,9 @@ branch ของฉันคือ feat/member3-cicd-observability แตกจ�
 - [x] เขียน `loadtest-vm.tf`: VM ชื่อ `loadtest-vm` (resource ชื่อ `google_compute_instance.loadtest`) ติดตั้ง Locust และวาง `locustfile.py`, เปิด SSH เฉพาะผ่าน IAP
 - [ ] ตรวจตอนเปิด cluster ว่า `make deploy-gke` สร้างกุญแจ JWT แยกให้แต่ละธนาคาร และไม่ใช้กุญแจสาธิตใน `extras/jwt/jwt-secret.yaml`
 - [ ] ผูกตาราง snapshot กับดิสก์ฐานข้อมูลหลังเปิด cluster และลบ snapshot เก่าหลังนำเสนอ
+- [ ] Phase 8: เขียน `interbank` แล้วทดสอบด้วยฐานข้อมูล 2 ตัวใน Docker
+- [ ] Phase 8: เพิ่มช่องเลือกธนาคารในหน้าโอนเงิน และค่า `PEER_*` ใน `k8s-extras/banks/`
+- [ ] Phase 8: รวมเข้า `cloud-team` หลังระบบหลักผ่านการทดสอบรอบแรก
 - [ ] งานเสริมถ้ามีเวลา: ดึงไฟล์ backup มาเก็บที่ Proxmox เพื่อแสดง Hybrid Cloud
 
 ### ส่งงาน (ทุกคน)
