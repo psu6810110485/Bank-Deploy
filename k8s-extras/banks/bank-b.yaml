@@ -1,0 +1,18 @@
+# Cloud Team - Bank B: its namespace and the settings that differ between banks.
+# Apply this before kubernetes-manifests/, because every pod reads environment-config.
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bank-b
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: environment-config
+  namespace: bank-b
+data:
+  BANK_NAME: "Cloud Team Bank B"
+  # Identifies this bank in transfers. Must be 9 digits and unique per bank.
+  LOCAL_ROUTING_NUM: "883745001"
+  PUB_KEY_PATH: "/tmp/.ssh/publickey"
