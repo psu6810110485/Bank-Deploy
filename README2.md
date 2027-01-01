@@ -45,7 +45,7 @@ Bank-Deploy/
 │   ├── providers.tf         ผู้ให้บริการและ API ที่ต้องเปิด
 │   ├── variables.tf         ค่าที่ปรับได้
 │   ├── terraform.tfvars.example
-│   ├── network.tf           VPC และ subnet
+│   ├── network.tf           VPC, subnet และ Cloud NAT
 │   ├── gke.tf               cluster และ node pool แบบ autoscaling
 │   ├── artifact-registry.tf ที่เก็บ image
 │   └── outputs.tf           ค่าที่แสดงหลัง apply
@@ -365,16 +365,22 @@ make clean
 kubectl get pvc,svc -A    # ต้องไม่เหลือ PVC หรือ Service แบบ LoadBalancer
 
 cd ~/Bank-Deploy/terraform-gke
-terraform destroy -target=google_container_cluster.primary -target=google_compute_instance.loadtest
-# อ่านแผนก่อนพิมพ์ yes: ควรลบเฉพาะ cluster, node pool, VM ยิงโหลด และสิ่งที่ผูกกับของเหล่านี้
+terraform destroy -target=google_container_cluster.primary -target=google_compute_instance.loadtest -target=google_compute_router.nat
+# อ่านแผนก่อนพิมพ์ yes: ควรลบเฉพาะ cluster, node pool, VM ยิงโหลด, Cloud NAT และสิ่งที่ผูกกับของเหล่านี้
 
 # ตรวจว่าไม่มีของค้าง (ควรเป็น 0 ทั้งหมด)
 gcloud container clusters list
 gcloud compute instances list
+gcloud compute routers list
 gcloud compute forwarding-rules list
 gcloud compute disks list
 gcloud compute addresses list
 ```
+
+**โควตาของโปรเจกต์ (เช็กเมื่อ 1 ม.ค.)** ใช้เต็มพอดีทั้งสองอย่าง จึงห้ามเพิ่ม VM, node หรือ Service แบบ `LoadBalancer` โดยไม่บอกพัสกร
+
+- IP สาธารณะ 4 ตัว: Load Balancer 2, VM ยิงโหลด 1, Cloud NAT 1 (node ไม่มี IP สาธารณะ)
+- CPU แบบ E2 8 ตัว: node 3 เครื่อง 6, VM ยิงโหลด 2
 
 ค่าใช้จ่ายโดยประมาณตอนเปิด cluster 2 node อยู่ที่ 6–8 บาทต่อชั่วโมง แผนใหม่จะสูงกว่านี้ เพราะมี VM, ดิสก์ และ Load Balancer เพิ่ม ให้ดูค่าจริงจากหน้า Billing
 
