@@ -72,7 +72,10 @@ resource "google_container_node_pool" "primary" {
     disk_type    = "pd-standard"
     disk_size_gb = 30
 
-    # What nodes may actually do is limited by IAM roles (Phase 4).
+    # Our own account instead of the default one. Its roles are in iam.tf.
+    service_account = google_service_account.gke_nodes.email
+
+    # What nodes may actually do is limited by the IAM roles of that account.
     oauth_scopes = ["https://www.googleapis.com/auth/cloud-platform"]
 
     # Required on the nodes for Workload Identity to work.
@@ -85,4 +88,10 @@ resource "google_container_node_pool" "primary" {
     # Changing this value would otherwise recreate the whole pool.
     ignore_changes = [initial_node_count]
   }
+
+  # Nodes need their roles before they start, and until they are gone.
+  depends_on = [
+    google_project_iam_member.gke_nodes,
+    google_artifact_registry_repository_iam_member.gke_nodes_pull,
+  ]
 }
