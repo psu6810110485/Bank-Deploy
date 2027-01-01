@@ -67,6 +67,11 @@ resource "google_container_node_pool" "primary" {
     auto_upgrade = true
   }
 
+  # Nodes get no public IP. They reach the internet through Cloud NAT (network.tf).
+  network_config {
+    enable_private_nodes = true
+  }
+
   node_config {
     machine_type = var.machine_type
     disk_type    = "pd-standard"

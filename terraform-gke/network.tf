@@ -33,3 +33,19 @@ resource "google_compute_subnetwork" "gke" {
     ip_cidr_range = "10.30.0.0/20"
   }
 }
+
+# Cloud NAT: lets nodes without a public IP download images, but nobody outside
+# can connect to them. Uses one IP in total instead of one per node.
+resource "google_compute_router" "nat" {
+  name    = "bank-of-anthos-router"
+  region  = var.region
+  network = google_compute_network.vpc.id
+}
+
+resource "google_compute_router_nat" "nat" {
+  name                               = "bank-of-anthos-nat"
+  router                             = google_compute_router.nat.name
+  region                             = var.region
+  nat_ip_allocate_option             = "AUTO_ONLY"
+  source_subnetwork_ip_ranges_to_nat = "ALL_SUBNETWORKS_ALL_IP_RANGES"
+}
