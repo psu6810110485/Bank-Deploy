@@ -7,7 +7,7 @@
 |---|---|
 | Repository | <https://github.com/psu6810110485/Bank-Deploy> |
 | Branch หลักของทีม | `cloud-team` (ไม่ใช่ `main`) |
-| สถานะ ณ 1 ม.ค. 2570 | โค้ด Phase 1–3 เสร็จ, Phase 4–8 ยังไม่เริ่ม |
+| สถานะ ณ 1 ม.ค. 2570 | โค้ด Phase 1–4 เสร็จ (Phase 4 ยังไม่ apply), Phase 5–8 ยังไม่เริ่ม |
 | รายงานความคืบหน้า | 29 ธ.ค. 2569 |
 | นำเสนอจริง | 4 ม.ค. 2570 |
 
@@ -65,7 +65,7 @@ Bank-Deploy/
 | 1 | branding, Cloud Build, Makefile, .gitignore | ✅ | Cloud Build ยังไม่เคยรัน |
 | 2 | Terraform, VPC, subnet | ✅ | ✅ สร้างแล้ว |
 | 3 | GKE, Artifact Registry | ✅ | ❌ ยังไม่ apply |
-| 4 | IAM, Workload Identity, ค่าตั้งต้นของ 2 ธนาคาร | ❌ | ❌ |
+| 4 | IAM, Workload Identity, ค่าตั้งต้นของ 2 ธนาคาร | ✅ | ❌ ยังไม่ apply |
 | 5 | Backup, Snapshot | ❌ | ❌ |
 | 6 | Pub/Sub, Alert, Cloud Function | ❌ | ❌ |
 | 7 | หน้าเว็บ image ของทีม, HPA, deploy 2 ธนาคาร, VM ยิงโหลด | ❌ | ❌ |
@@ -617,11 +617,11 @@ branch ของฉันคือ feat/member3-cicd-observability แตกจ�
 ### 4.8 งานของพัสกร
 
 - [x] สร้าง branch `feat/member1-infra`
-- [ ] แก้ `providers.tf` ตั้งแต่วันแรก เพราะ Cloud Function ของชินดนัยต้องใช้
-- [ ] เขียน `iam.tf`: service account ของ node และ `cloudbuild-deployer` และสิทธิ์ของแอปในทั้ง 2 namespace
-- [ ] แก้ `gke.tf` ให้ node ใช้ service account ของทีม
-- [ ] สร้าง `k8s-extras/banks/bank-a.yaml` และ `bank-b.yaml` ตามชื่อกลาง
-- [ ] แก้ `config.yaml` ให้เลิกผูกกับ service account ของ Google และย้าย `environment-config` ออก
+- [x] แก้ `providers.tf` ตั้งแต่วันแรก เพราะ Cloud Function ของชินดนัยต้องใช้
+- [x] เขียน `iam.tf`: service account ของ node และ `cloudbuild-deployer` และสิทธิ์ของแอปในทั้ง 2 namespace
+- [x] แก้ `gke.tf` ให้ node ใช้ service account ของทีม
+- [x] สร้าง `k8s-extras/banks/bank-a.yaml` และ `bank-b.yaml` ตามชื่อกลาง
+- [x] แก้ `config.yaml` ให้เลิกผูกกับ service account ของ Google และย้าย `environment-config` ออก
 - [ ] เขียน `storage-backup.tf`: bucket ลบไฟล์เก่าใน 7 วัน, สิทธิ์ของ `db-backup` ในทั้ง 2 namespace, ตาราง snapshot
 - [ ] เขียน `loadtest-vm.tf`: VM ชื่อ `loadtest-vm` (resource ชื่อ `google_compute_instance.loadtest`) ติดตั้ง Locust และวาง `locustfile.py`, เปิด SSH เฉพาะผ่าน IAP
 - [ ] ตรวจตอนเปิด cluster ว่า `make deploy-gke` สร้างกุญแจ JWT แยกให้แต่ละธนาคาร และไม่ใช้กุญแจสาธิตใน `extras/jwt/jwt-secret.yaml`

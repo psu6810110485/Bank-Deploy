@@ -12,14 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: environment-config
-data:
-  LOCAL_ROUTING_NUM: "883745000"
-  PUB_KEY_PATH: "/tmp/.ssh/publickey"
----
+# Cloud Team: environment-config is now in k8s-extras/banks/, one per bank.
+
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -44,6 +38,5 @@ data:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  annotations:
-    iam.gke.io/gcp-service-account: gke-workload-development@bank-of-anthos-ci.iam.gserviceaccount.com
+  # Its Google Cloud permissions are granted in terraform-gke/iam.tf.
   name: bank-of-anthos
