@@ -69,7 +69,7 @@ Bank-Deploy/
 | 5 | Backup, Snapshot | 🟡 Terraform เสร็จ เหลือ CronJob และดิสก์ถาวร | ❌ |
 | 6 | Pub/Sub, Alert, Cloud Function | ❌ | ❌ |
 | 7 | หน้าเว็บ image ของทีม, HPA, deploy 2 ธนาคาร, VM ยิงโหลด | 🟡 VM เสร็จ ที่เหลือยังไม่เริ่ม | ❌ |
-| 8 | โอนเงินข้ามธนาคาร (ทำถ้าทัน) | ❌ วางแผนแล้ว | ❌ |
+| 8 | โอนเงินข้ามธนาคาร (ทำถ้าทัน) | ✅ ทดสอบใน Docker ผ่าน | ❌ |
 
 ก่อน Phase 2 ทีมเคยลอง deploy บน cluster ชั่วคราวชื่อ `bank-test` จนทั้ง 9 ส่วนทำงาน แล้วลบทิ้งเพื่อประหยัดเครดิต
 
@@ -354,6 +354,18 @@ kubectl get nodes -w
 - ฐานข้อมูลมี pod เดียว ความเร็วรวมจึงอาจไม่เพิ่มตามจำนวน pod ของหน้าเว็บ
 - ถ้า node ยังไม่เพิ่มเป็น 3 ให้ใช้ `k8s-extras/capacity-test.yaml` ช่วย และบอกอาจารย์ตามจริง
 
+**เปิดใช้การโอนข้ามธนาคาร (Phase 8)** รันหลังระบบหลักทำงานแล้วเท่านั้น
+
+```bash
+cd ~/Bank-Deploy
+kubectl apply -f k8s-extras/interbank.yaml
+kubectl create configmap interbank-code -n interbank --from-file=src/interbank/interbank.py --dry-run=client -o yaml | kubectl apply -f -
+kubectl rollout status deployment/interbank -n interbank
+kubectl logs -n interbank deployment/interbank    # ต้องเห็น connected to Bank A และ Bank B
+```
+
+ถ้าแก้ `interbank.py` ภายหลัง ให้รันคำสั่ง `create configmap` ซ้ำ แล้วตามด้วย `kubectl rollout restart deployment/interbank -n interbank`
+
 **เก็บหลักฐาน**
 
 - [ ] Cloud Build ขึ้น SUCCESS และมี image ใน Artifact Registry
@@ -372,6 +384,7 @@ kubectl get nodes -w
 **ปิดระบบทุกครั้งหลังใช้**
 
 ```bash
+kubectl delete -f k8s-extras/interbank.yaml --ignore-not-found
 make clean
 kubectl get pvc,svc -A    # ต้องไม่เหลือ PVC หรือ Service แบบ LoadBalancer
 
@@ -652,8 +665,8 @@ branch ของฉันคือ feat/member3-cicd-observability แตกจ�
 - [x] เขียน `loadtest-vm.tf`: VM ชื่อ `loadtest-vm` (resource ชื่อ `google_compute_instance.loadtest`) ติดตั้ง Locust และวาง `locustfile.py`, เปิด SSH เฉพาะผ่าน IAP
 - [ ] ตรวจตอนเปิด cluster ว่า `make deploy-gke` สร้างกุญแจ JWT แยกให้แต่ละธนาคาร และไม่ใช้กุญแจสาธิตใน `extras/jwt/jwt-secret.yaml`
 - [ ] ผูกตาราง snapshot กับดิสก์ฐานข้อมูลหลังเปิด cluster และลบ snapshot เก่าหลังนำเสนอ
-- [ ] Phase 8: เขียน `interbank` แล้วทดสอบด้วยฐานข้อมูล 2 ตัวใน Docker
-- [ ] Phase 8: เพิ่มช่องเลือกธนาคารในหน้าโอนเงิน และค่า `PEER_*` ใน `k8s-extras/banks/`
+- [x] Phase 8: เขียน `interbank` แล้วทดสอบด้วยฐานข้อมูล 2 ตัวใน Docker
+- [x] Phase 8: เพิ่มช่องเลือกธนาคารในหน้าโอนเงิน และค่า `PEER_*` ใน `k8s-extras/banks/`
 - [ ] Phase 8: รวมเข้า `cloud-team` หลังระบบหลักผ่านการทดสอบรอบแรก
 - [ ] งานเสริมถ้ามีเวลา: ดึงไฟล์ backup มาเก็บที่ Proxmox เพื่อแสดง Hybrid Cloud
 
