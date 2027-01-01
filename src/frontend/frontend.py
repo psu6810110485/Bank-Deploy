@@ -172,8 +172,11 @@ def create_app():
                                csrf_token=_generate_csrf_token(token),
                                cymbal_logo=os.getenv('CYMBAL_LOGO', 'false'),
                                history=api_response[TRANSACTION_LIST_NAME],
+                               local_routing=app.config['LOCAL_ROUTING'],
                                message=request.args.get('msg', None),
                                name=display_name,
+                               peer_bank_name=app.config['PEER_BANK_NAME'],
+                               peer_routing=app.config['PEER_ROUTING'],
                                platform=platform,
                                platform_display_name=platform_display_name,
                                pod_name=pod_name,
@@ -203,8 +206,14 @@ def create_app():
         contact_map = {c['account_num']: c.get('label') for c in contacts}
 
         # Populate the 'accountLabel' field. If no match found, default to None.
+        peer_routing = app.config['PEER_ROUTING']
         for trans in transactions:
-            if trans['toAccountNum'] == account_id:
+            # Transfers with the other bank show its name. Both banks can use the
+            # same account numbers, so a contact label could be the wrong person.
+            if peer_routing and peer_routing in (trans['fromRoutingNum'],
+                                                 trans['toRoutingNum']):
+                trans['accountLabel'] = app.config['PEER_BANK_NAME']
+            elif trans['toAccountNum'] == account_id:
                 trans['accountLabel'] = contact_map.get(trans['fromAccountNum'])
             elif trans['fromAccountNum'] == account_id:
                 trans['accountLabel'] = contact_map.get(trans['toAccountNum'])
@@ -229,8 +238,18 @@ def create_app():
             return abort(403)
         try:
             account_id = decode_token(token)['acct']
+            local_routing = app.config['LOCAL_ROUTING']
+            # Without this field (older forms, load test) the payment stays in this bank.
+            recipient_routing = request.form.get('recipient_routing_num') or local_routing
+            if recipient_routing not in (local_routing, app.config['PEER_ROUTING']):
+                raise UserWarning("unknown recipient bank")
+
             recipient = request.form['account_num']
-            if recipient == 'add':
+            if recipient_routing != local_routing:
+                # Other bank: the account number is always typed in. The interbank
+                # service (src/interbank) deposits the money there.
+                recipient = request.form['contact_account_num']
+            elif recipient == 'add':
                 recipient = request.form['contact_account_num']
                 label = request.form.get('contact_label', None)
                 if label:
@@ -245,7 +264,7 @@ def create_app():
             transaction_data = {"fromAccountNum": account_id,
                                 "fromRoutingNum": app.config['LOCAL_ROUTING'],
                                 "toAccountNum": recipient,
-                                "toRoutingNum": app.config['LOCAL_ROUTING'],
+                                "toRoutingNum": recipient_routing,
                                 "amount": payment_amount,
                                 "uuid": request.form['uuid']}
             _submit_transaction(transaction_data)
@@ -314,6 +333,11 @@ def create_app():
                 account_details = json.loads(request.form['account'])
                 external_account_num = account_details['account_num']
                 external_routing_num = account_details['routing_num']
+
+            # Money from the other bank must be sent from there, where it is taken
+            # out of a real account. A deposit here would create it from nothing.
+            if external_routing_num == app.config['PEER_ROUTING']:
+                raise UserWarning("please send the money from the other bank instead")
 
             transaction_data = {"fromAccountNum": external_account_num,
                                 "fromRoutingNum": external_routing_num,
@@ -806,6 +830,9 @@ def create_app():
         os.environ.get('CONTACTS_API_ADDR'))
     app.config['PUBLIC_KEY'] = open(os.environ.get('PUB_KEY_PATH'), 'r').read()
     app.config['LOCAL_ROUTING'] = os.getenv('LOCAL_ROUTING_NUM')
+    # The other bank that customers can send money to. Optional.
+    app.config['PEER_ROUTING'] = os.getenv('PEER_ROUTING_NUM')
+    app.config['PEER_BANK_NAME'] = os.getenv('PEER_BANK_NAME', 'Other bank')
     # timeout in seconds for calls to the backend
     app.config['BACKEND_TIMEOUT'] = int(os.getenv('BACKEND_TIMEOUT', '4'))
     app.config['TOKEN_NAME'] = 'token'

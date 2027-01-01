@@ -42,7 +42,8 @@ document.addEventListener("DOMContentLoaded", function(event) {
   var paymentForm = document.querySelector("#payment-form");
   paymentForm.addEventListener("submit", function(e) {
     // Check if account number is required
-    document.querySelector("#contact_account_num").required = (document.querySelector("#payment-accounts").value == "add");
+    document.querySelector("#contact_account_num").required =
+      IsOtherBankPayment() || (document.querySelector("#payment-accounts").value == "add");
 
     if(!paymentForm.checkValidity() || document.querySelector("#payment-amount").value <= 0.00){
       e.preventDefault();
@@ -65,6 +66,20 @@ document.addEventListener("DOMContentLoaded", function(event) {
     RefreshModals();
   });
 
+  // Handle recipient bank option in Send Payment modal (only shown if there is another bank)
+  var paymentBank = document.querySelector("#payment-bank");
+  if (paymentBank) {
+    paymentBank.addEventListener("change", function(e) {
+      RefreshModals();
+    });
+  }
+
+  // True if the payment goes to an account at the other bank
+  function IsOtherBankPayment() {
+    var bank = document.querySelector("#payment-bank");
+    return bank !== null && bank.selectedOptions[0].dataset.otherBank === "true";
+  }
+
   // Handle new account option in Deposit modal
   document.querySelector("#accounts").addEventListener("change", function(e) {
     RefreshModals();
@@ -81,8 +96,14 @@ document.addEventListener("DOMContentLoaded", function(event) {
 
   // Reset Modals to proper state
   function RefreshModals(){
+      // For the other bank, always type in the account number. Contacts are for this bank only.
+      var otherBank = IsOtherBankPayment();
+      document.querySelector("#payment-accounts").classList.toggle("d-block", !otherBank);
+      document.querySelector("#payment-accounts").classList.toggle("d-none", otherBank);
+      document.querySelector("#contactLabelInput").classList.toggle("d-none", otherBank);
+
       paymentSelection = document.querySelector("#payment-accounts").value;
-      if (paymentSelection == "add") {
+      if (otherBank || paymentSelection == "add") {
         document.querySelector("#otherAccountInputs").classList.remove("hidden");
       } else {
         document.querySelector("#otherAccountInputs").classList.add("hidden");

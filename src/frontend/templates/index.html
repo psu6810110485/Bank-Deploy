@@ -161,7 +161,7 @@ limitations under the License.
                     <td class="text-uppercase transaction-date">
                       <p>{{ format_timestamp_month(t.timestamp) }} {{ format_timestamp_day(t.timestamp) }}</p>
                     </td>
-                    {% if t.toAccountNum == account_id %}
+                    {% if t.toAccountNum == account_id and t.toRoutingNum == local_routing %}
                       <td class="transaction-type">
                         <span class="text-debit">●</span> Credit
                       </td>
@@ -178,7 +178,7 @@ limitations under the License.
                       <td class="transaction-amount transaction-amount-credit">
                         +{{ format_currency(t.amount) }}
                       </td>
-                    {% elif t.fromAccountNum == account_id %}
+                    {% elif t.fromAccountNum == account_id and t.fromRoutingNum == local_routing %}
                       <td class="transaction-type">
                         <span class="text-credit">●</span> Debit
                       </td>
@@ -310,6 +310,13 @@ limitations under the License.
               <div class="modal-body">
                 <div class="row">
                   <div class="col-md-10 offset-md-1 mb-4">
+                    {% if peer_routing %}
+                    <label class="text-uppercase text-muted secondary-text mb-3" for="payment-bank">Recipient Bank</label>
+                    <select class="custom-select d-block w-100 mb-3" id="payment-bank" name="recipient_routing_num">
+                      <option value="{{ local_routing }}" selected>{{ bank_name }}</option>
+                      <option value="{{ peer_routing }}" data-other-bank="true">{{ peer_bank_name }}</option>
+                    </select>
+                    {% endif %}
                     <label class="text-uppercase text-muted secondary-text mb-3" for="payment-accounts">Recipient</label>
 
                     <select class="custom-select d-block w-100 mb-3" id="payment-accounts" name="account_num">
@@ -331,7 +338,7 @@ limitations under the License.
                           Please enter a valid 10 digit account number.
                         </div>
                       </div>
-                      <div class="input-group mb-3">
+                      <div class="input-group mb-3" id="contactLabelInput">
                         <div class="input-group-prepend">
                           <span class="input-group-text"><span class="modal-icon material-icons">label</span></span>
                         </div>
