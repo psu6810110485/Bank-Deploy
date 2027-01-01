@@ -7,9 +7,19 @@
 |---|---|
 | Repository | <https://github.com/psu6810110485/Bank-Deploy> |
 | Branch หลักของทีม | `cloud-team` (ไม่ใช่ `main`) |
-| สถานะ ณ 28 ธ.ค. 2569 | โค้ด Phase 1–3 เสร็จ, Phase 4–7 ยังไม่เริ่ม |
+| สถานะ ณ 1 ม.ค. 2570 | โค้ด Phase 1–3 เสร็จ, Phase 4–8 ยังไม่เริ่ม |
 | รายงานความคืบหน้า | 29 ธ.ค. 2569 |
-| นำเสนอจริง | 5 ม.ค. 2570 |
+| นำเสนอจริง | 4 ม.ค. 2570 |
+
+## แผนใหม่ (1 ม.ค. 2570)
+
+อาจารย์แนะนำให้ระบบสเกลใหญ่ขึ้น ทีมจึงเพิ่ม 3 เรื่อง
+
+1. **รับผู้ใช้ได้มากขึ้น:** ใช้ VM รัน Locust (โปรแกรมจำลองผู้ใช้) ยิงเข้า Load Balancer เพื่อโชว์ autoscaling
+2. **มีหลายธนาคาร:** deploy แอปชุดเดิม 2 ครั้งใน cluster เดียว แยก namespace เป็น `bank-a` และ `bank-b`
+3. **โอนเงินข้ามธนาคาร (Phase 8):** ทำหลังงานหลักเสร็จ ถ้าไม่ทันเที่ยงวันที่ 2 ม.ค. ให้นำเสนอเป็นแผนต่อยอด
+
+ใช้ cluster เดียวเพื่อคุมค่าใช้จ่ายและให้ทันเวลา **ยังต้องถามอาจารย์** ว่า 2 ธนาคารใน cluster เดียวพอไหม และข้อ 3 เป็นข้อบังคับหรือไม่
 
 **เริ่มอ่านตรงไหน:** อาณกรและชินดนัยไปที่ [ส่วนที่ 4](#ส่วนที่-4-คู่มือเริ่มงานและพร้อมต์สำหรับ-ai) ได้เลย แล้วค่อยย้อนมาดูภาพรวม
 
@@ -46,7 +56,7 @@ Bank-Deploy/
 └── docs/                    เอกสารของ Google
 ```
 
-ยังไม่มีโฟลเดอร์ `k8s-extras/` แต่ `Makefile` อ้างถึงแล้ว ดังนั้น `make deploy-gke` และ `make deploy-extras` จะยังไม่ผ่านจนกว่าอาณกรจะสร้างไฟล์
+ยังไม่มีโฟลเดอร์ `k8s-extras/` แต่ `Makefile` อ้างถึงแล้ว ดังนั้น `make deploy-gke` และ `make deploy-extras` จะยังไม่ผ่านจนกว่างานของพัสกรและอาณกรในโฟลเดอร์นี้จะเสร็จ
 
 ### สถานะแต่ละ Phase
 
@@ -55,10 +65,11 @@ Bank-Deploy/
 | 1 | branding, Cloud Build, Makefile, .gitignore | ✅ | Cloud Build ยังไม่เคยรัน |
 | 2 | Terraform, VPC, subnet | ✅ | ✅ สร้างแล้ว |
 | 3 | GKE, Artifact Registry | ✅ | ❌ ยังไม่ apply |
-| 4 | IAM, Workload Identity | ❌ | ❌ |
+| 4 | IAM, Workload Identity, ค่าตั้งต้นของ 2 ธนาคาร | ❌ | ❌ |
 | 5 | Backup, Snapshot | ❌ | ❌ |
 | 6 | Pub/Sub, Alert, Cloud Function | ❌ | ❌ |
-| 7 | หน้าเว็บ image ของทีม, HPA | ❌ | ❌ |
+| 7 | หน้าเว็บ image ของทีม, HPA, deploy 2 ธนาคาร, VM ยิงโหลด | ❌ | ❌ |
+| 8 | โอนเงินข้ามธนาคาร (ทำถ้าทัน) | ❌ | ❌ |
 
 ก่อน Phase 2 ทีมเคยลอง deploy บน cluster ชั่วคราวชื่อ `bank-test` จนทั้ง 9 ส่วนทำงาน แล้วลบทิ้งเพื่อประหยัดเครดิต
 
@@ -71,7 +82,7 @@ Bank-Deploy/
 | **I** | docker | ✅ | build และรันหน้าเว็บบนเครื่องผ่านแล้ว | อาณกร |
 | | Cloud Build / Cloud Run | 🟡 | มี `cloudbuild.yaml` แต่ต้องรันจริงให้ขึ้น SUCCESS | ชินดนัย |
 | | cloud function | ❌ | สร้างตัวรับแจ้งเตือนจาก Pub/Sub | ชินดนัย |
-| | vm | 🟡 | node ของ GKE เป็น VM ถามอาจารย์ว่านับไหม | พัสกร |
+| | vm | ❌ | สร้าง VM `loadtest-vm` สำหรับยิงโหลด | พัสกร |
 | | proxmox | ❌ | งานเสริม | พัสกร |
 | **II** | terraform | ✅ | `terraform-gke/` | พัสกร |
 | | yaml | ✅ | `kubernetes-manifests/`, `cloudbuild.yaml` | อาณกร |
@@ -80,7 +91,7 @@ Bank-Deploy/
 | | Dockerfile | 🟡 | `src/frontend/Dockerfile` ยังเป็นของ Google ต้องปรับปรุงเอง | อาณกร |
 | **III** | k8s | ✅ | เคย deploy ครบ 9 ส่วน | อาณกร |
 | | load balancer | ✅ | Service ของ frontend เป็นแบบ `LoadBalancer` | อาณกร |
-| | autoscaling | 🟡 | มี node autoscaling ใน `gke.tf` ขาด HPA และผลทดสอบ | อาณกร |
+| | autoscaling | 🟡 | มี node autoscaling ใน `gke.tf` ขาด HPA และผลทดสอบจาก VM | อาณกร + พัสกร |
 | | pub/sub | ❌ | สร้าง topic รับแจ้งเตือน | ชินดนัย |
 | **IV** | IAM | ❌ | สิทธิ์เท่าที่จำเป็น และ Workload Identity | พัสกร |
 | | Security | 🟡 | มี `.gitignore` และ pod ที่ไม่รันด้วย root ขาดเรื่องสิทธิ์และกุญแจ JWT ของทีม | พัสกร |
@@ -90,9 +101,9 @@ Bank-Deploy/
 | | alert | ❌ | แจ้งเตือนเมื่อ CPU สูง | ชินดนัย |
 | **V** | multithreading | 🟡 | แอปมีอยู่แล้ว (ดูด้านล่าง) ถามอาจารย์ว่านับไหม | อาณกร |
 | | parallel programming | 🟡 | เหมือนด้านบน | อาณกร |
-| | concurrency | 🟡 | ใช้ load test แสดงผู้ใช้พร้อมกัน | อาณกร |
+| | concurrency | 🟡 | ใช้ load test จาก VM แสดงผู้ใช้พร้อมกัน | อาณกร + พัสกร |
 | | FinOps | 🟡 | ตั้งแจ้งเตือนงบแล้ว ขาดรายงานค่าใช้จ่าย | ชินดนัย |
-| | Multiusers | 🟡 | แอปมีหลายผู้ใช้ ถามอาจารย์ว่านับไหม | อาณกร |
+| | Multiusers | 🟡 | แอปมีหลายผู้ใช้อยู่แล้ว และจะมี 2 ธนาคาร ถามอาจารย์ว่านับไหม | อาณกร |
 | | Hybrid Clouds | ❌ | งานเสริม ทำคู่กับ proxmox | พัสกร |
 | | IoTs | ❌ | ไม่อยู่ในแผน เพราะไม่เข้ากับระบบธนาคาร | – |
 | **VI** | Other I–III | 🟡 | เสนอ Artifact Registry, Cloud Trace, Locust load test | ชินดนัย / อาณกร |
@@ -109,44 +120,32 @@ Bank-Deploy/
 
 ## ส่วนที่ 2: สถาปัตยกรรมระบบ
 
-เส้นทึบคือมีโค้ดแล้ว เส้นประคือส่วนที่จะทำใน Phase 4–7
+เส้นทึบคือมีโค้ดแล้ว เส้นประคือส่วนที่จะทำใน Phase 4–8
 
 ```mermaid
 flowchart TB
-    user(["ผู้ใช้"]) --> lb["Load Balancer"]
+    user(["ผู้ใช้"]) --> lba["Load Balancer A"]
+    user -.-> lbb["Load Balancer B"]
+    vm["VM: loadtest-vm (Locust)"] -.-> lba
 
     subgraph gke["GKE: bank-of-anthos-cluster (2-3 nodes)"]
-        fe["frontend"]
-        load["loadgenerator"]
-        subgraph acc["ระบบบัญชี (Python)"]
-            us["userservice"]
-            ct["contacts"]
+        subgraph a["namespace: bank-a"]
+            appa["แอปธนาคาร A"] --> dba[("accounts-db<br/>ledger-db")]
         end
-        subgraph led["ระบบธุรกรรม (Java)"]
-            lw["ledgerwriter"]
-            br["balancereader"]
-            th["transactionhistory"]
+        subgraph b["namespace: bank-b"]
+            appb["แอปธนาคาร B"] -.-> dbb[("accounts-db<br/>ledger-db")]
         end
-        adb[("accounts-db")]
-        ldb[("ledger-db")]
-        cron["db-backup CronJob"]
+        inter["interbank (Phase 8)"]
     end
 
-    lb --> fe
-    load --> fe
-    fe --> us & ct & lw & br & th
-    us --> adb
-    ct --> adb
-    lw --> ldb
-    lw --> br
-    br --> ldb
-    th --> ldb
-
-    adb -.-> cron
-    ldb -.-> cron
-    cron -.-> gcs[("Cloud Storage<br/>เก็บ 7 วัน")]
-    adb -.-> snap["Disk Snapshot"]
-    ldb -.-> snap
+    lba --> appa
+    lbb -.-> appb
+    dba -.-> inter
+    dbb -.-> inter
+    dba -.-> gcs[("Cloud Storage<br/>เก็บ 7 วัน")]
+    dbb -.-> gcs
+    dba -.-> snap["Disk Snapshot"]
+    dbb -.-> snap
 
     subgraph ops["เฝ้าระบบและแจ้งเตือน"]
         mon["Cloud Monitoring"]
@@ -171,23 +170,46 @@ flowchart TB
 
     git --> cb
     cb --> ar
-    ar -.-> fe
+    ar -.-> gke
     git --> tf
     tf --> gke
     budget["Budget Alert 1,000 บาท"]
 ```
 
+ข้างในแอปของแต่ละธนาคารมีส่วนประกอบเหมือนกัน
+
+```mermaid
+flowchart LR
+    fe["frontend"] --> us["userservice"] & ct["contacts"] & lw["ledgerwriter"] & br["balancereader"] & th["transactionhistory"]
+    us --> adb[("accounts-db")]
+    ct --> adb
+    lw --> ldb[("ledger-db")]
+    lw --> br
+    br --> ldb
+    th --> ldb
+```
+
 ### ระบบทำงานอย่างไร
 
-1. **เข้าเว็บ:** ผู้ใช้เข้าผ่าน Load Balancer ซึ่งส่งต่อไปที่ `frontend`
+1. **เข้าเว็บ:** แต่ละธนาคารมี Load Balancer ของตัวเอง ซึ่งส่งต่อไปที่ `frontend` ของธนาคารนั้น
 2. **ล็อกอิน:** `frontend` ส่งชื่อและรหัสให้ `userservice` ตรวจกับ `accounts-db` แล้วได้ JWT (บัตรผ่านดิจิทัล) กลับมา
 3. **ดูหน้าแรก:** `frontend` ขอยอดเงิน ประวัติ และรายชื่อพร้อมกันจาก 3 บริการ
 4. **โอนเงิน:** `ledgerwriter` ตรวจยอดกับ `balancereader` แล้วบันทึกลง `ledger-db`
 5. **เพิ่มเครื่องเอง:** HPA เพิ่ม pod เมื่อ CPU สูง ถ้า node ไม่พอ Cluster Autoscaler จะเพิ่มจาก 2 เป็น 3
-6. **สำรองข้อมูล:** CronJob คัดลอกฐานข้อมูลลง Cloud Storage และมี snapshot ของดิสก์
+6. **สำรองข้อมูล:** CronJob ของแต่ละธนาคารคัดลอกฐานข้อมูลลง Cloud Storage คนละโฟลเดอร์ และมี snapshot ของดิสก์
 7. **แจ้งเตือน:** Monitoring พบ CPU สูง → ส่งเข้า Pub/Sub → Cloud Function อ่านและบันทึกเหตุการณ์
 8. **ส่งโค้ดใหม่:** สั่ง Cloud Build ให้ build หน้าเว็บ เก็บใน Artifact Registry แล้ว deploy (ตอนนี้ยังสั่งด้วยมือ)
-9. **คุมค่าใช้จ่าย:** ใช้ Budget Alert และลบ cluster เมื่อไม่ใช้
+9. **คุมค่าใช้จ่าย:** ใช้ Budget Alert และลบ cluster กับ VM เมื่อไม่ใช้
+10. **ยิงโหลด:** VM รัน Locust จำลองผู้ใช้เข้า Load Balancer A → CPU สูง → HPA เพิ่ม pod → ถ้า node เต็มจะเพิ่ม node ที่ 3
+
+### โอนเงินข้ามธนาคาร (Phase 8 ทำถ้าทัน)
+
+1. ผู้ใช้ธนาคาร A เลือกโอนไปธนาคาร B หน้าเว็บส่งเลข routing ของ B ไปที่ `ledgerwriter` ซึ่งรองรับอยู่แล้ว เงินฝั่ง A จึงถูกหัก
+2. `interbank` อ่านรายการที่โอนออกไป B จาก `ledger-db` ของ A
+3. `interbank` บันทึกเงินเข้าใน `ledger-db` ของ B พร้อมจดเลขรายการที่ทำแล้วใน transaction เดียวกัน เพื่อกันเงินเข้าซ้ำ
+
+- หน้าเว็บตอนนี้ล็อกปลายทางเป็นธนาคารตัวเอง จึงต้องเพิ่มช่องเลือกธนาคาร
+- ไม่ใช้ Pub/Sub กับการโอน เพื่อลดจุดที่พังได้ ส่วน Pub/Sub ใช้กับการแจ้งเตือน
 
 ---
 
@@ -200,7 +222,9 @@ flowchart TB
 |---|---|---|---|
 | **บทบาท** | Infrastructure, IAM, Security | Kubernetes, Docker, Autoscaling | CI/CD, Events, Monitoring, FinOps |
 | **Branch** | `feat/member1-infra` | `feat/member2-k8s-services` | `feat/member3-cicd-observability` |
-| **Phase** | 4, 5 | 7 และส่วน k8s ของ 5 | 6 และ Cloud Build |
+| **Phase** | 4, 5 และ VM ของ 7 | 7 และส่วน k8s ของ 5 | 6 และ Cloud Build |
+
+**Phase 8 ยังไม่มีเจ้าของ** ให้ตกลงกันหลังงานหลักเสร็จ ไฟล์ที่เกี่ยวข้องคือ `src/interbank/`, `k8s-extras/interbank.yaml`, `src/frontend/frontend.py` และหน้าโอนเงินใน `src/frontend/templates/`
 
 ### เจ้าของไฟล์
 
@@ -209,10 +233,12 @@ flowchart TB
 | **พัสกร** | | |
 | `terraform-gke/iam.tf` | สร้างใหม่ | service account และสิทธิ์ |
 | `terraform-gke/storage-backup.tf` | สร้างใหม่ | bucket เก็บ 7 วัน และตาราง snapshot |
+| `terraform-gke/loadtest-vm.tf` | สร้างใหม่ | VM ที่ติดตั้ง Locust และ firewall สำหรับ SSH ผ่าน IAP |
 | `terraform-gke/gke.tf` | แก้ | ให้ node ใช้ service account ของทีม |
 | `terraform-gke/providers.tf` | แก้ | เปิด API ของ Cloud Functions, Cloud Run, Eventarc และเพิ่ม provider `archive` |
 | `terraform-gke/` ไฟล์อื่นที่มีอยู่แล้ว | ดูแล | – |
-| `kubernetes-manifests/config.yaml` | แก้ | เอา service account ของโปรเจกต์ Google ออก |
+| `k8s-extras/banks/bank-a.yaml`, `bank-b.yaml` | สร้างใหม่ | namespace และ ConfigMap `environment-config` ของแต่ละธนาคาร |
+| `kubernetes-manifests/config.yaml` | แก้ | เอา service account ของโปรเจกต์ Google ออก และย้าย `environment-config` ไปไว้ในไฟล์ของแต่ละธนาคาร |
 | `.gitignore`, `README2.md` | ดูแล | – |
 | **อาณกร** | | |
 | `k8s-extras/frontend-gke.yaml` | สร้างใหม่ | หน้าเว็บที่ใช้ image ของทีม |
@@ -220,11 +246,11 @@ flowchart TB
 | `k8s-extras/hpa-ledgerwriter.yaml` | สร้างใหม่ | เพิ่ม pod ระบบโอนเงินอัตโนมัติ |
 | `k8s-extras/backup-cronjob.yaml` | สร้างใหม่ | สำรองฐานข้อมูล |
 | `k8s-extras/capacity-test.yaml` | สร้างใหม่ | บังคับให้ node เพิ่มจาก 2 เป็น 3 |
-| `kubernetes-manifests/` ยกเว้น `config.yaml` | แก้ | ปิด tracing/metrics ของ Java และให้ฐานข้อมูลใช้ดิสก์ถาวร |
+| `kubernetes-manifests/` ยกเว้น `config.yaml` | แก้ | ปิด tracing/metrics ของ Java, ให้ฐานข้อมูลใช้ดิสก์ถาวร และปิด `loadgenerator` |
 | `src/frontend/Dockerfile` | แก้ | แก้คำเตือนตอน build |
-| `Makefile` | แก้ | ให้ `deploy-gke` ใช้หน้าเว็บของทีม |
+| `Makefile` | แก้ | ให้ deploy ได้ทั้ง 2 ธนาคาร ใช้หน้าเว็บของทีม และสั่งยิงโหลดจาก VM |
 | **ชินดนัย** | | |
-| `cloudbuild.yaml` | แก้ | ใช้ service account ของทีม |
+| `cloudbuild.yaml` | แก้ | ใช้ service account ของทีม และอัปเดตหน้าเว็บทั้ง 2 ธนาคาร |
 | `terraform-gke/monitoring.tf` | สร้างใหม่ | Pub/Sub, alert, dashboard |
 | `terraform-gke/cloud-function.tf` | สร้างใหม่ | ตัว Cloud Function |
 | `functions/alert-handler/main.py` | สร้างใหม่ | โค้ดอ่านแจ้งเตือน |
@@ -240,10 +266,16 @@ flowchart TB
 | GKE cluster | `bank-of-anthos-cluster` | พัสกร | ทุกคน |
 | Artifact Registry | `bank-of-anthos` (asia-southeast1) | พัสกร | อาณกร, ชินดนัย |
 | ที่อยู่ image หน้าเว็บ | `asia-southeast1-docker.pkg.dev/PROJECT_ID/bank-of-anthos/frontend:latest` | ชินดนัย | อาณกร |
+| Namespace ของธนาคาร | `bank-a` และ `bank-b` | พัสกร | ทุกคน |
+| เลข routing (`LOCAL_ROUTING_NUM`) | A = `883745000`, B = `883745001` | พัสกร | อาณกร |
+| ชื่อธนาคาร (`BANK_NAME`) | `Cloud Team Bank A` และ `Cloud Team Bank B` | พัสกร | อาณกร |
+| Secret กุญแจ JWT | `jwt-key` แยกกุญแจคนละชุดในแต่ละ namespace | อาณกร (ผ่าน `Makefile`) | แอป |
+| VM ยิงโหลด | `loadtest-vm` | พัสกร | อาณกร |
+| ไฟล์ Locust บน VM | `/opt/loadtest/locustfile.py` | พัสกร | อาณกร |
 | Service account ของ Cloud Build | `cloudbuild-deployer` | พัสกร | ชินดนัย |
-| Kubernetes ServiceAccount ของแอป | `bank-of-anthos` | มีอยู่แล้ว | พัสกรให้สิทธิ์ |
-| Kubernetes ServiceAccount ของ backup | `db-backup` | อาณกร | พัสกรให้สิทธิ์ |
-| Bucket เก็บ backup | `PROJECT_ID-db-backup` | พัสกร | อาณกร |
+| Kubernetes ServiceAccount ของแอป | `bank-of-anthos` ในทั้ง 2 namespace | มีอยู่แล้ว | พัสกรให้สิทธิ์ |
+| Kubernetes ServiceAccount ของ backup | `db-backup` ในทั้ง 2 namespace | อาณกร | พัสกรให้สิทธิ์ |
+| Bucket เก็บ backup | `PROJECT_ID-db-backup` แยกโฟลเดอร์ `bank-a/` และ `bank-b/` | พัสกร | อาณกร |
 | Pub/Sub topic | `bank-alerts` | ชินดนัย | ชินดนัย |
 | Cloud Function | `alert-handler` | ชินดนัย | ชินดนัย |
 
@@ -255,10 +287,12 @@ flowchart TB
 |---|---|---|---|
 | 29 ธ.ค. | รายงานอาจารย์ ถามเกณฑ์ขั้นต่ำ แล้วแตก branch | ทุกคน | ไม่มี |
 | 30 ธ.ค.–1 ม.ค. | เขียนและตรวจโค้ดใน branch ตัวเอง | ทุกคน | ไม่มี |
-| 2 ม.ค. | เปิด PR เข้า `cloud-team` แล้วรวมตามลำดับด้านล่าง | ทุกคน | ไม่มี |
-| 3 ม.ค. | เปิด cluster ทดสอบทั้งระบบ เก็บภาพและวิดีโอ | ทุกคน | มี |
-| 4 ม.ค. | แก้จุดที่พัง ซ้อมนำเสนอ | ทุกคน | ถ้าจำเป็น |
-| 5 ม.ค. | เปิด cluster ล่วงหน้าอย่างน้อย 1 ชั่วโมง แล้วนำเสนอ | ทุกคน | มี |
+| 2 ม.ค. ก่อนเที่ยง | เปิด PR เข้า `cloud-team` แล้วรวมตามลำดับด้านล่าง | ทุกคน | ไม่มี |
+| 2 ม.ค. บ่าย | เปิด cluster ทดสอบรอบแรก จดจุดที่พังแล้วแก้ | ทุกคน | มี |
+| 3 ม.ค. | ทดสอบทั้งระบบอีกรอบ เก็บภาพและวิดีโอ ซ้อมนำเสนอ | ทุกคน | มี |
+| 4 ม.ค. | เปิด cluster ล่วงหน้าอย่างน้อย 1 ชั่วโมง แล้วนำเสนอ | ทุกคน | มี |
+
+ไม่มีวันสำรองแล้ว หลังเที่ยงวันที่ 2 ม.ค. ให้แก้เฉพาะจุดที่พัง ไม่เพิ่มงานใหม่ และเก็บวิดีโอไว้ใช้แทนถ้าระบบมีปัญหาวันจริง
 
 ### การรวมงาน
 
@@ -268,7 +302,7 @@ flowchart TB
 2. **ชินดนัย** เพราะต้อง build image ก่อน
 3. **อาณกร** เพราะหน้าเว็บต้องใช้ image นั้น
 
-### ขั้นตอนวันทดสอบรวม (3 ม.ค.)
+### ขั้นตอนทดสอบรวม (2–3 ม.ค.)
 
 พัสกรรันใน Cloud Shell หลังรวม PR ครบ
 
@@ -286,43 +320,57 @@ cd ..
 # 2. build หน้าเว็บของทีม
 make build-frontend GCP_PROJECT_ID="$PROJECT_ID"
 
-# 3. เชื่อม kubectl แล้ว deploy
+# 3. เชื่อม kubectl แล้ว deploy ทั้ง 2 ธนาคาร
 make gke-auth GCP_PROJECT_ID="$PROJECT_ID"
 make deploy-gke GCP_PROJECT_ID="$PROJECT_ID"
 make status
+
+# 4. ยิงโหลดจาก VM เข้า Load Balancer ของ bank-a
+make loadtest GCP_PROJECT_ID="$PROJECT_ID"
+
+# ระหว่างยิง เปิดอีกแท็บดู pod และ node เพิ่ม
+kubectl get hpa -n bank-a -w
+kubectl get nodes -w
 ```
+
+- เพิ่มจำนวนผู้ใช้ทีละน้อย เพราะ Locust ใช้ connection เดิมซ้ำ pod ใหม่จะได้งานก็ต่อเมื่อมีผู้ใช้ใหม่เข้ามา
+- ฐานข้อมูลมี pod เดียว ความเร็วรวมจึงอาจไม่เพิ่มตามจำนวน pod ของหน้าเว็บ
+- ถ้า node ยังไม่เพิ่มเป็น 3 ให้ใช้ `k8s-extras/capacity-test.yaml` ช่วย และบอกอาจารย์ตามจริง
 
 **เก็บหลักฐาน**
 
 - [ ] Cloud Build ขึ้น SUCCESS และมี image ใน Artifact Registry
-- [ ] pod ทั้งหมดขึ้น `1/1`
-- [ ] เปิดเว็บ ล็อกอิน และโอนเงินผ่าน
-- [ ] `kubectl get hpa -w` เห็น pod เพิ่มระหว่าง `make loadtest`
+- [ ] pod ทั้งหมดใน `bank-a` และ `bank-b` ขึ้น `1/1`
+- [ ] เปิดเว็บของทั้ง 2 ธนาคาร เห็นชื่อธนาคารต่างกัน ล็อกอิน และโอนเงินภายในธนาคารผ่าน
+- [ ] ผลของ Locust บน `loadtest-vm`: จำนวนคำขอต่อวินาที เวลาตอบ และเปอร์เซ็นต์ที่ล้มเหลว
+- [ ] `kubectl get hpa -n bank-a -w` เห็น pod เพิ่มระหว่าง `make loadtest`
 - [ ] `kubectl get nodes` เห็น node เพิ่มจาก 2 เป็น 3
-- [ ] `make backup-now` แล้วมีไฟล์ใน bucket
+- [ ] `make backup-now` แล้วมีไฟล์ของทั้ง 2 ธนาคารใน bucket
 - [ ] มี snapshot ของดิสก์ฐานข้อมูล
 - [ ] alert ทำงาน และ Cloud Function มี log
 - [ ] หน้า IAM แสดง service account ของทีม
 - [ ] หน้า Billing แสดงค่าใช้จ่ายและ budget
+- [ ] ถ้าทำ Phase 8 ทัน: โอนจาก A ไป B แล้วยอดทั้งสองฝั่งถูกต้อง
 
 **ปิดระบบทุกครั้งหลังใช้**
 
 ```bash
 make clean
-kubectl get pvc,svc    # ต้องไม่เหลือ PVC หรือ Service แบบ LoadBalancer
+kubectl get pvc,svc -A    # ต้องไม่เหลือ PVC หรือ Service แบบ LoadBalancer
 
 cd ~/Bank-Deploy/terraform-gke
-terraform destroy -target=google_container_cluster.primary
-# อ่านแผนก่อนพิมพ์ yes: ควรลบเฉพาะ cluster, node pool และสิ่งที่ผูกกับ cluster
+terraform destroy -target=google_container_cluster.primary -target=google_compute_instance.loadtest
+# อ่านแผนก่อนพิมพ์ yes: ควรลบเฉพาะ cluster, node pool, VM ยิงโหลด และสิ่งที่ผูกกับของเหล่านี้
 
 # ตรวจว่าไม่มีของค้าง (ควรเป็น 0 ทั้งหมด)
 gcloud container clusters list
+gcloud compute instances list
 gcloud compute forwarding-rules list
 gcloud compute disks list
 gcloud compute addresses list
 ```
 
-ค่าใช้จ่ายโดยประมาณตอนเปิด cluster 2 node อยู่ที่ 6–8 บาทต่อชั่วโมง
+ค่าใช้จ่ายโดยประมาณตอนเปิด cluster 2 node อยู่ที่ 6–8 บาทต่อชั่วโมง แผนใหม่จะสูงกว่านี้ เพราะมี VM, ดิสก์ และ Load Balancer เพิ่ม ให้ดูค่าจริงจากหน้า Billing
 
 ---
 
@@ -414,14 +462,18 @@ gcloud config set project PROJECT_ID
 
 # โปรเจกต์
 CloudBankOps คือ Bank of Anthos ที่ทีมนำมาปรับแต่งและ deploy บน GKE
-อ่าน README2.md ทั้งไฟล์ก่อน โดยเฉพาะตารางเจ้าของไฟล์และชื่อกลาง
+ระบบมี 2 ธนาคารใน cluster เดียว แยก namespace เป็น bank-a และ bank-b ใช้ manifest ชุดเดียวกัน
+อ่าน README2.md ทั้งไฟล์ก่อน โดยเฉพาะแผนใหม่ ตารางเจ้าของไฟล์ และชื่อกลาง
 branch ของฉันคือ feat/member2-k8s-services แตกจาก cloud-team
 
 # กฎ
 - อ่านไฟล์จริงก่อนแก้ ห้ามเดาชื่อไฟล์ ชื่อ label หรือค่าต่าง ๆ
-- แก้ได้เฉพาะ: k8s-extras/, kubernetes-manifests/ (ยกเว้น config.yaml), src/frontend/Dockerfile, Makefile
+- แก้ได้เฉพาะ: k8s-extras/ (ยกเว้น banks/), kubernetes-manifests/ (ยกเว้น config.yaml), src/frontend/Dockerfile, Makefile
 - ห้ามรัน terraform apply/destroy และห้ามสร้างหรือลบของบน GCP
 - ห้ามใส่ Project ID จริง กุญแจ หรือรหัสผ่านใหม่ลงไฟล์ ให้ใช้ PROJECT_ID เป็นตัวแทน
+- ห้ามเขียน namespace ตายตัวใน manifest ให้ Makefile ส่ง -n bank-a หรือ -n bank-b ตอน apply
+- k8s-extras/banks/bank-a.yaml และ bank-b.yaml เป็นของพัสกร มี Namespace และ ConfigMap environment-config
+  (LOCAL_ROUTING_NUM, PUB_KEY_PATH, BANK_NAME) ถ้ายังไม่มีให้เขียนอ้างถึงได้เลย ห้ามสร้างเอง
 - ทำทีละข้อ อธิบายสั้น ๆ แล้วรอฉันยืนยันก่อน commit
 
 # งาน
@@ -432,13 +484,15 @@ branch ของฉันคือ feat/member2-k8s-services แตกจาก 
    - สร้าง PVC เป็น object แยกในไฟล์เดียวกัน ขนาด 10Gi, storageClassName: standard-rwo
      ไม่ใช้ volumeClaimTemplates เพื่อให้ kubectl delete -f ลบดิสก์ไปด้วย
    - คง subPath เดิมของ volumeMounts ไว้
+   และแก้ loadgenerator.yaml ให้ replicas เป็น 0 เพราะย้ายไปยิงโหลดจาก VM แทน
 3. สร้าง k8s-extras/frontend-gke.yaml จาก kubernetes-manifests/frontend.yaml
    - คงชื่อ Deployment, Service, label และชื่อ container "front" ไว้เหมือนเดิม
    - image: asia-southeast1-docker.pkg.dev/PROJECT_ID/bank-of-anthos/frontend:latest
-   - imagePullPolicy: Always, BANK_NAME เป็น "Cloud Team", ENABLE_TRACING เป็น "true"
+   - imagePullPolicy: Always, ENABLE_TRACING เป็น "true"
+   - ลบ env BANK_NAME ออก เพื่อให้ใช้ค่าจาก environment-config ของแต่ละธนาคารผ่าน envFrom ที่มีอยู่
    - Service เป็น LoadBalancer
 4. สร้าง k8s-extras/hpa-frontend.yaml และ hpa-ledgerwriter.yaml
-   ใช้ autoscaling/v2, min 1, max 5, CPU เฉลี่ย 60%
+   ใช้ autoscaling/v2, min 1, CPU เฉลี่ย 60% โดย frontend max 10 และ ledgerwriter max 5
    ดูตัวอย่างได้ที่ extras/postgres-hpa/hpa/
 5. สร้าง k8s-extras/backup-cronjob.yaml
    - ServiceAccount ชื่อ db-backup และ CronJob ชื่อ db-backup รันทุกวัน 02:00 เวลา Asia/Bangkok
@@ -447,23 +501,37 @@ branch ของฉันคือ feat/member2-k8s-services แตกจาก 
      อ่านค่าเชื่อมต่อจาก ConfigMap accounts-db-config และ ledger-db-config ที่มีอยู่
      ทั้งสอง ConfigMap ใช้ชื่อ key ซ้ำกัน จึงห้ามโหลดรวมใน container เดียวด้วย envFrom
    - container หลักใช้ google/cloud-sdk:slim อัปโหลดไป gs://PROJECT_ID-db-backup/
-     ด้วย gcloud storage cp โดยใช้ Workload Identity ไม่ใช้ไฟล์กุญแจ
+     แยกโฟลเดอร์ตาม namespace (bank-a/ และ bank-b/) โดยอ่านชื่อ namespace ผ่าน fieldRef
+     ใช้ gcloud storage cp โดยใช้ Workload Identity ไม่ใช้ไฟล์กุญแจ
    - ถ้า pg_dump ล้มเหลว Job ต้องล้มเหลวด้วย ห้ามอัปโหลดไฟล์ว่าง
 6. สร้าง k8s-extras/capacity-test.yaml เป็น Deployment ชื่อ capacity-test
-   image registry.k8s.io/pause:3.10, 6 replicas, ขอ CPU ตัวละ 500m
-   ใช้ทดสอบให้ node เพิ่มจาก 2 เป็น 3 ห้ามรวมใน make deploy-gke
+   image registry.k8s.io/pause:3.10, 3 replicas, ขอ CPU ตัวละ 500m
+   เป็นตัวสำรอง ใช้เมื่อยิงโหลดแล้ว node ยังไม่เพิ่มจาก 2 เป็น 3 ห้ามรวมใน make deploy-gke
 7. แก้คำเตือน JSONArgsRecommended ของ CMD ใน src/frontend/Dockerfile
    โดยยังต้องแทนค่า $PORT และ $LOG_LEVEL ได้ และให้ gunicorn รับสัญญาณปิดได้ (ใช้ exec)
-8. แก้ Makefile เฉพาะส่วน Cloud Team
-   - deploy-gke ต้อง apply frontend-gke.yaml หลัง kubernetes-manifests/
+8. แก้ Makefile เฉพาะส่วน Cloud Team ให้ทำงานกับ BANKS ?= bank-a bank-b
+   - deploy-gke ทำตามลำดับนี้ในแต่ละธนาคาร
+     ก. apply k8s-extras/banks/<ธนาคาร>.yaml
+     ข. ถ้ายังไม่มี secret jwt-key ใน namespace นั้น ให้สร้างกุญแจ RSA ใหม่ด้วย openssl
+        ในโฟลเดอร์ชั่วคราว สร้าง secret แล้วลบไฟล์ทิ้ง ห้ามแสดงหรือ commit กุญแจ
+        ชื่อ key ใน secret ต้องตรงกับ extras/jwt/jwt-secret.yaml และห้าม apply ไฟล์นั้น
+        เพราะเป็นกุญแจสาธิตที่เปิดเผยอยู่แล้ว
+     ค. apply kubernetes-manifests/ แล้วตามด้วย frontend-gke.yaml, HPA และ backup-cronjob.yaml ด้วย -n
    - แทน PROJECT_ID ในไฟล์ frontend-gke.yaml และ backup-cronjob.yaml ด้วย $(GCP_PROJECT_ID)
      ผ่าน sed ตอน apply โดยไม่แก้ไฟล์จริง และทำกับ deploy-extras ด้วย
-   - clean ต้องลบไฟล์ใหม่ทั้งหมด รวม capacity-test.yaml
+   - status และ backup-now ต้องทำครบทั้ง 2 ธนาคาร
+   - loadtest อ่าน IP ของ Service frontend ใน bank-a แล้วสั่ง Locust บน loadtest-vm
+     ผ่าน gcloud compute ssh --tunnel-through-iap ใช้ไฟล์ /opt/loadtest/locustfile.py แบบ headless
+     ตั้งจำนวนผู้ใช้ด้วย LOADTEST_USERS เพิ่มผู้ใช้ทีละ 2 คนต่อวินาที และกำหนดเวลาจบ 10 นาที
+   - loadtest-stop หยุด Locust บน VM
+   - clean ลบทุกอย่างที่ deploy ในทั้ง 2 namespace รวม PVC และ capacity-test.yaml
 
 # ตรวจงาน
 - docker build -t cloud-team-frontend ./src/frontend ต้องผ่านและไม่มีคำเตือนเรื่อง CMD
 - รัน image แล้วเช็กว่า /ready ตอบ 200 (อ่าน env ที่ต้องใช้จาก frontend.yaml และ config.yaml)
 - ตรวจ YAML ทุกไฟล์ที่แก้ด้วย kubeconform ผ่าน Docker
+- รัน make -n deploy-gke, make -n loadtest และ make -n clean ใน Cloud Shell หรือ Docker
+  ตรวจว่าทุกคำสั่งระบุ namespace ถูกและครบทั้ง 2 ธนาคาร
 - git diff --stat ต้องมีเฉพาะไฟล์ของฉัน
 
 # เสร็จเมื่อ
@@ -484,7 +552,8 @@ branch ของฉันคือ feat/member2-k8s-services แตกจาก 
 
 # โปรเจกต์
 CloudBankOps คือ Bank of Anthos ที่ทีมนำมาปรับแต่งและ deploy บน GKE
-อ่าน README2.md ทั้งไฟล์ก่อน โดยเฉพาะตารางเจ้าของไฟล์และชื่อกลาง
+ระบบมี 2 ธนาคารใน cluster เดียว แยก namespace เป็น bank-a และ bank-b ใช้ manifest ชุดเดียวกัน
+อ่าน README2.md ทั้งไฟล์ก่อน โดยเฉพาะแผนใหม่ ตารางเจ้าของไฟล์ และชื่อกลาง
 branch ของฉันคือ feat/member3-cicd-observability แตกจาก cloud-team
 
 # กฎ
@@ -499,7 +568,9 @@ branch ของฉันคือ feat/member3-cicd-observability แตกจ�
 # งาน
 1. แก้ cloudbuild.yaml ให้ใช้ service account cloudbuild-deployer ของโปรเจกต์
    (projects/$PROJECT_ID/serviceAccounts/cloudbuild-deployer@$PROJECT_ID.iam.gserviceaccount.com)
-   พัสกรเป็นคนสร้าง account นี้ใน iam.tf คงขั้นตอน build, push และ deploy เดิมไว้
+   พัสกรเป็นคนสร้าง account นี้ใน iam.tf คงขั้นตอน build และ push เดิมไว้
+   ขั้นตอน deploy ต้องสั่ง set image และ rollout status ครบทั้ง namespace bank-a และ bank-b
+   ถ้าธนาคารใดล้มเหลว build ต้องล้มเหลวด้วย
 2. สร้าง terraform-gke/monitoring.tf
    - Pub/Sub topic ชื่อ bank-alerts
    - notification channel ชนิด pubsub ชี้ไปที่ topic นี้
@@ -507,6 +578,7 @@ branch ของฉันคือ feat/member3-cicd-observability แตกจ�
      service agent อาจยังไม่ถูกสร้างในโปรเจกต์ใหม่ ให้ตรวจเอกสารและจัดการลำดับให้ถูก
    - alert policy เมื่อ CPU ของ node ใน cluster bank-of-anthos-cluster เกิน 70% นาน 5 นาที
    - dashboard แสดง CPU, memory, จำนวน node และจำนวนครั้งที่ container restart
+     โดยกราฟของ container แยกตาม namespace bank-a และ bank-b
    - metric ต้องมาจาก SYSTEM_COMPONENTS เพราะ gke.tf ปิด managed Prometheus ไว้
 3. สร้าง functions/alert-handler/main.py และ requirements.txt
    - Python ใช้ functions-framework รับ CloudEvent จาก Pub/Sub
@@ -521,7 +593,7 @@ branch ของฉันคือ feat/member3-cicd-observability แตกจ�
      ห้ามแก้ providers.tf เอง
 5. สร้าง docs/cloud-team/finops.md
    - สิ่งที่ทำแล้ว: budget alert 1,000 บาท/เดือน (50%, 90%, 100%), node pool สูงสุด 3,
-     ปิด managed Prometheus, ลบ cluster เมื่อไม่ใช้
+     ปิด managed Prometheus, ใช้ cluster เดียวสำหรับ 2 ธนาคาร, ลบ cluster และ VM เมื่อไม่ใช้
    - ตารางค่าใช้จ่ายจริง ให้เว้นช่องไว้กรอกจากหน้า Billing ห้ามแต่งตัวเลขเอง
    - ขั้นตอนปิดระบบและตรวจของค้าง อ้างจาก README2.md
 
@@ -544,13 +616,15 @@ branch ของฉันคือ feat/member3-cicd-observability แตกจ�
 
 ### 4.8 งานของพัสกร
 
-- [ ] สร้าง branch `feat/member1-infra`
+- [x] สร้าง branch `feat/member1-infra`
 - [ ] แก้ `providers.tf` ตั้งแต่วันแรก เพราะ Cloud Function ของชินดนัยต้องใช้
-- [ ] เขียน `iam.tf`: service account ของ node และ `cloudbuild-deployer` และสิทธิ์ของแอป
+- [ ] เขียน `iam.tf`: service account ของ node และ `cloudbuild-deployer` และสิทธิ์ของแอปในทั้ง 2 namespace
 - [ ] แก้ `gke.tf` ให้ node ใช้ service account ของทีม
-- [ ] แก้ `config.yaml` ให้เลิกผูกกับ service account ของ Google
-- [ ] เขียน `storage-backup.tf`: bucket ลบไฟล์เก่าใน 7 วัน, สิทธิ์ของ `db-backup`, ตาราง snapshot
-- [ ] สร้างกุญแจ JWT ของทีมตอนเปิด cluster โดยไม่ commit (ตอนนี้ `extras/jwt/jwt-secret.yaml` เป็นกุญแจสาธิตที่เปิดเผยอยู่แล้ว)
+- [ ] สร้าง `k8s-extras/banks/bank-a.yaml` และ `bank-b.yaml` ตามชื่อกลาง
+- [ ] แก้ `config.yaml` ให้เลิกผูกกับ service account ของ Google และย้าย `environment-config` ออก
+- [ ] เขียน `storage-backup.tf`: bucket ลบไฟล์เก่าใน 7 วัน, สิทธิ์ของ `db-backup` ในทั้ง 2 namespace, ตาราง snapshot
+- [ ] เขียน `loadtest-vm.tf`: VM ชื่อ `loadtest-vm` (resource ชื่อ `google_compute_instance.loadtest`) ติดตั้ง Locust และวาง `locustfile.py`, เปิด SSH เฉพาะผ่าน IAP
+- [ ] ตรวจตอนเปิด cluster ว่า `make deploy-gke` สร้างกุญแจ JWT แยกให้แต่ละธนาคาร และไม่ใช้กุญแจสาธิตใน `extras/jwt/jwt-secret.yaml`
 - [ ] ผูกตาราง snapshot กับดิสก์ฐานข้อมูลหลังเปิด cluster และลบ snapshot เก่าหลังนำเสนอ
 - [ ] งานเสริมถ้ามีเวลา: ดึงไฟล์ backup มาเก็บที่ Proxmox เพื่อแสดง Hybrid Cloud
 
