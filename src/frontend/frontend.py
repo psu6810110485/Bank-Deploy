@@ -466,10 +466,12 @@ def create_app():
             fwd_headers = {}
             if request.remote_addr:
                 fwd_headers['X-Forwarded-For'] = request.remote_addr
-            req = requests.post(url=app.config["LOGIN_URI"],
-                                data={'username': username, 'password': password},
-                                headers=fwd_headers,
-                                timeout=app.config['BACKEND_TIMEOUT']*2)
+            # Cloud Team: we deploy Google's released userservice image (v0.6.11), which
+            # only accepts GET here. Change back to POST when that image is upgraded.
+            req = requests.get(url=app.config["LOGIN_URI"],
+                               params={'username': username, 'password': password},
+                               headers=fwd_headers,
+                               timeout=app.config['BACKEND_TIMEOUT']*2)
             req.raise_for_status()  # Raise on HTTP Status code 4XX or 5XX
 
             # login success
@@ -509,7 +511,8 @@ def create_app():
             app.logger.info('Successfully logged in.')
             return resp
         except (RequestException, HTTPError) as err:
-            app.logger.error('Error logging in: %s', str(err))
+            # Only the error type: the message contains the URL, and so the password.
+            app.logger.error('Error logging in: %s', type(err).__name__)
         return redirect(url_for('login',
                                 msg='Login Failed',
                                 _external=True,
