@@ -1,0 +1,26 @@
+# Cloud Team - HorizontalPodAutoscaler for frontend.
+# Applied per bank namespace (`-n bank-a` / `-n bank-b`) by Makefile.
+
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+    application: bank-of-anthos
+    team: frontend
+    tier: web
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: frontend
+  minReplicas: 1
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
