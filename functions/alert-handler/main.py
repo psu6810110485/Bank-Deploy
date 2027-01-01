@@ -25,7 +25,10 @@ def _format_timestamp(raw_value: Any) -> str | None:
     if raw_value is None:
         return None
     if isinstance(raw_value, (int, float)) and not isinstance(raw_value, bool):
-        return datetime.fromtimestamp(raw_value, tz=timezone.utc).isoformat()
+        try:
+            return datetime.fromtimestamp(raw_value, tz=timezone.utc).isoformat()
+        except (OverflowError, ValueError, OSError):
+            return None
     if isinstance(raw_value, str) and raw_value.strip():
         return raw_value.strip()
     return None

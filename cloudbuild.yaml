@@ -55,9 +55,9 @@ steps:
           --project="$PROJECT_ID"
         IMAGE="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_IMAGE_NAME}:${BUILD_ID}"
         for NS in bank-a bank-b; do
-          echo "Deploying ${IMAGE} to namespace ${NS}..."
-          kubectl set image -n "${NS}" deployment/frontend "front=${IMAGE}"
-          kubectl rollout status -n "${NS}" deployment/frontend --timeout=180s
+          echo "Deploying $${IMAGE} to namespace $${NS}..."
+          kubectl set image -n "$${NS}" deployment/frontend "front=$${IMAGE}"
+          kubectl rollout status -n "$${NS}" deployment/frontend --timeout=180s
         done
 
 images:

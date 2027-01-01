@@ -61,6 +61,17 @@ resource "google_storage_bucket_iam_member" "alert_handler_build_source" {
   member = google_service_account.alert_handler_build.member
 }
 
+resource "google_project_iam_member" "alert_handler_build_gcf_source" {
+  project = var.project_id
+  role    = "roles/storage.objectViewer"
+  member  = google_service_account.alert_handler_build.member
+
+  condition {
+    title      = "function-source-buckets-only"
+    expression = "resource.name.startsWith(\"projects/_/buckets/gcf-v2-sources-\") || resource.name.startsWith(\"projects/_/buckets/gcf-v2-uploads-\")"
+  }
+}
+
 # Write build logs and push the built function image into the managed
 # gcf-artifacts Artifact Registry repository created by Cloud Functions.
 resource "google_project_iam_member" "alert_handler_build_roles" {
@@ -136,6 +147,7 @@ resource "google_cloudfunctions2_function" "alert_handler" {
   depends_on = [
     google_project_service.required,
     google_storage_bucket_iam_member.alert_handler_build_source,
+    google_project_iam_member.alert_handler_build_gcf_source,
     google_project_iam_member.alert_handler_build_roles,
     google_project_iam_member.alert_handler_run_roles,
   ]

@@ -128,7 +128,6 @@ resource "google_monitoring_dashboard" "cloudbankops" {
               thresholds = [
                 {
                   value      = 0.7
-                  color      = "RED"
                   label      = "Alert threshold (70%)"
                   targetAxis = "Y1"
                 }
