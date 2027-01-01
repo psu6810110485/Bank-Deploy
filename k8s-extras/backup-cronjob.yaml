@@ -1,0 +1,121 @@
+# Cloud Team - Daily PostgreSQL backup CronJob (accounts-db & ledger-db) to GCS.
+# Uses Workload Identity via the `db-backup` ServiceAccount (granted per-namespace
+# folder-only create/read permissions in terraform-gke/storage-backup.tf).
+# Do not hardcode a namespace; Makefile applies this with `-n bank-a` / `-n bank-b`
+# and substitutes PROJECT_ID via sed.
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: db-backup
+  labels:
+    app: db-backup
+    application: bank-of-anthos
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: db-backup
+  labels:
+    app: db-backup
+    application: bank-of-anthos
+spec:
+  schedule: "0 2 * * *"
+  timeZone: "Asia/Bangkok"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app: db-backup
+        application: bank-of-anthos
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app: db-backup
+            application: bank-of-anthos
+        spec:
+          serviceAccountName: db-backup
+          restartPolicy: OnFailure
+          # Separate initContainers so accounts-db-config and ledger-db-config
+          # (which share identical POSTGRES_* key names) are never mixed via envFrom.
+          initContainers:
+            - name: dump-accounts-db
+              image: postgres:16-alpine
+              envFrom:
+                - configMapRef:
+                    name: accounts-db-config
+              env:
+                - name: PGPASSWORD
+                  valueFrom:
+                    configMapKeyRef:
+                      name: accounts-db-config
+                      key: POSTGRES_PASSWORD
+              command:
+                - sh
+                - -ceu
+                - |
+                  echo "Dumping accounts-db..."
+                  pg_dump -h accounts-db -p 5432 -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" \
+                    -f /backups/accounts-db.sql
+                  test -s /backups/accounts-db.sql
+                  gzip -f /backups/accounts-db.sql
+                  test -s /backups/accounts-db.sql.gz
+                  echo "accounts-db dump complete."
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+            - name: dump-ledger-db
+              image: postgres:16-alpine
+              envFrom:
+                - configMapRef:
+                    name: ledger-db-config
+              env:
+                - name: PGPASSWORD
+                  valueFrom:
+                    configMapKeyRef:
+                      name: ledger-db-config
+                      key: POSTGRES_PASSWORD
+              command:
+                - sh
+                - -ceu
+                - |
+                  echo "Dumping ledger-db..."
+                  pg_dump -h ledger-db -p 5432 -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" \
+                    -f /backups/ledger-db.sql
+                  test -s /backups/ledger-db.sql
+                  gzip -f /backups/ledger-db.sql
+                  test -s /backups/ledger-db.sql.gz
+                  echo "ledger-db dump complete."
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          containers:
+            - name: upload-to-gcs
+              image: google/cloud-sdk:slim
+              env:
+                - name: NAMESPACE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.namespace
+              command:
+                - sh
+                - -ceu
+                - |
+                  test -s /backups/accounts-db.sql.gz
+                  test -s /backups/ledger-db.sql.gz
+                  TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+                  DEST="gs://PROJECT_ID-db-backup/${NAMESPACE}"
+                  echo "Uploading backups to ${DEST}/ with timestamp ${TIMESTAMP}..."
+                  gcloud storage cp /backups/accounts-db.sql.gz "${DEST}/accounts-db-${TIMESTAMP}.sql.gz"
+                  gcloud storage cp /backups/ledger-db.sql.gz "${DEST}/ledger-db-${TIMESTAMP}.sql.gz"
+                  echo "Upload complete."
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: backups
+              emptyDir: {}

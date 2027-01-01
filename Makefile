@@ -113,6 +113,8 @@ ZONE           ?= asia-southeast1-a
 GKE_CLUSTER    ?= bank-of-anthos-cluster
 AR_REPO        ?= bank-of-anthos
 TF_DIR         ?= terraform-gke
+BANKS          ?= bank-a bank-b
+LOADTEST_VM    ?= loadtest-vm
 LOADTEST_USERS ?= 50
 
 .PHONY: help-cloud-team tf-init tf-plan tf-apply tf-destroy gke-auth \
@@ -127,13 +129,13 @@ help-cloud-team:
 	@echo "  make tf-destroy     - Destroy all Terraform-managed GCP resources (FinOps)"
 	@echo "  make gke-auth       - Configure kubectl credentials for $(GKE_CLUSTER)"
 	@echo "  make build-frontend - Build & push frontend image via Cloud Build"
-	@echo "  make deploy-gke     - Deploy Bank of Anthos + Cloud Team extras to GKE"
-	@echo "  make deploy-extras  - Apply HPA autoscaling & DB backup CronJob"
-	@echo "  make status         - Show pods, services (External IP), and HPA status"
-	@echo "  make loadtest       - Ramp up Locust loadgenerator (USERS=$(LOADTEST_USERS), 3 replicas)"
-	@echo "  make loadtest-stop  - Reset loadgenerator back to default (USERS=5, 1 replica)"
-	@echo "  make backup-now     - Trigger an immediate PostgreSQL backup job to GCS"
-	@echo "  make clean          - Remove Kubernetes workloads from the active cluster"
+	@echo "  make deploy-gke     - Deploy Bank of Anthos + Cloud Team extras to $(BANKS)"
+	@echo "  make deploy-extras  - Apply HPA autoscaling & DB backup CronJob to $(BANKS)"
+	@echo "  make status         - Show pods, services (External IP), and HPA for $(BANKS)"
+	@echo "  make loadtest       - Run headless Locust on $(LOADTEST_VM) against bank-a (USERS=$(LOADTEST_USERS), 10m)"
+	@echo "  make loadtest-stop  - Stop Locust on $(LOADTEST_VM)"
+	@echo "  make backup-now     - Trigger an immediate PostgreSQL backup job to GCS for $(BANKS)"
+	@echo "  make clean          - Remove Kubernetes workloads, PVCs, secrets, and namespaces for $(BANKS)"
 
 tf-init:
 	cd $(TF_DIR) && terraform init
@@ -157,42 +159,85 @@ build-frontend:
 		--substitutions=_REGION=$(REGION),_ZONE=$(ZONE),_CLUSTER_NAME=$(GKE_CLUSTER),_AR_REPO=$(AR_REPO) .
 
 deploy-gke:
-	kubectl apply -f extras/jwt/jwt-secret.yaml
-	kubectl apply -f kubernetes-manifests/
-	kubectl apply -f k8s-extras/hpa-frontend.yaml
-	kubectl apply -f k8s-extras/hpa-ledgerwriter.yaml
-	kubectl apply -f k8s-extras/backup-cronjob.yaml
+	@set -e; for bank in $(BANKS); do \
+		echo "=== Deploying $$bank ==="; \
+		kubectl apply -f k8s-extras/banks/$$bank.yaml; \
+		if ! kubectl get secret jwt-key -n $$bank >/dev/null 2>&1; then \
+			echo "Generating unique JWT RSA keypair for $$bank..."; \
+			tmpdir=$$(mktemp -d); \
+			trap 'rm -rf "$$tmpdir"' EXIT; \
+			openssl genrsa -out "$$tmpdir/jwtRS256.key" 4096 >/dev/null 2>&1; \
+			openssl rsa -in "$$tmpdir/jwtRS256.key" -pubout -out "$$tmpdir/jwtRS256.key.pub" >/dev/null 2>&1; \
+			kubectl create secret generic jwt-key -n $$bank \
+				--from-file=jwtRS256.key="$$tmpdir/jwtRS256.key" \
+				--from-file=jwtRS256.key.pub="$$tmpdir/jwtRS256.key.pub"; \
+			rm -rf "$$tmpdir"; \
+			trap - EXIT; \
+		else \
+			echo "Secret jwt-key already exists in $$bank; keeping existing key."; \
+		fi; \
+		kubectl apply -n $$bank -f kubernetes-manifests/; \
+		sed 's/PROJECT_ID/$(GCP_PROJECT_ID)/g' k8s-extras/frontend-gke.yaml | kubectl apply -n $$bank -f -; \
+		kubectl apply -n $$bank -f k8s-extras/hpa-frontend.yaml; \
+		kubectl apply -n $$bank -f k8s-extras/hpa-ledgerwriter.yaml; \
+		sed 's/PROJECT_ID/$(GCP_PROJECT_ID)/g' k8s-extras/backup-cronjob.yaml | kubectl apply -n $$bank -f -; \
+	done
 
 deploy-extras:
-	kubectl apply -f k8s-extras/hpa-frontend.yaml
-	kubectl apply -f k8s-extras/hpa-ledgerwriter.yaml
-	kubectl apply -f k8s-extras/backup-cronjob.yaml
+	@set -e; for bank in $(BANKS); do \
+		echo "=== Applying extras to $$bank ==="; \
+		kubectl apply -n $$bank -f k8s-extras/hpa-frontend.yaml; \
+		kubectl apply -n $$bank -f k8s-extras/hpa-ledgerwriter.yaml; \
+		sed 's/PROJECT_ID/$(GCP_PROJECT_ID)/g' k8s-extras/backup-cronjob.yaml | kubectl apply -n $$bank -f -; \
+	done
 
 status:
-	@echo "=== Pods ==="
-	kubectl get pods
-	@echo "=== Frontend Service (External IP) ==="
-	kubectl get svc frontend
-	@echo "=== HorizontalPodAutoscalers ==="
-	kubectl get hpa
+	@set -e; for bank in $(BANKS); do \
+		echo "=== [$$bank] Pods ==="; \
+		kubectl get pods -n $$bank; \
+		echo "=== [$$bank] Frontend Service (External IP) ==="; \
+		kubectl get svc frontend -n $$bank; \
+		echo "=== [$$bank] HorizontalPodAutoscalers ==="; \
+		kubectl get hpa -n $$bank; \
+	done
 
 loadtest:
-	kubectl set env deployment/loadgenerator USERS=$(LOADTEST_USERS)
-	kubectl scale deployment/loadgenerator --replicas=3
-	@echo "Load test started (USERS=$(LOADTEST_USERS), replicas=3). Run 'kubectl get hpa -w' to watch scaling."
+	@FRONTEND_IP="$$(kubectl get svc frontend -n bank-a -o jsonpath='{.status.loadBalancer.ingress[0].ip}')"; \
+	if [ -z "$$FRONTEND_IP" ]; then \
+		echo "Error: frontend External IP in bank-a is empty." >&2; \
+		exit 1; \
+	fi; \
+	echo "Starting Locust on $(LOADTEST_VM) -> http://$$FRONTEND_IP (users=$(LOADTEST_USERS), spawn-rate=2, duration=10m)"; \
+	gcloud compute ssh $(LOADTEST_VM) \
+		--zone=$(ZONE) \
+		--project=$(GCP_PROJECT_ID) \
+		--tunnel-through-iap \
+		--command="locust -f /opt/loadtest/locustfile.py --headless -H http://$$FRONTEND_IP -u $(LOADTEST_USERS) -r 2 -t 10m"
 
 loadtest-stop:
-	kubectl set env deployment/loadgenerator USERS=5
-	kubectl scale deployment/loadgenerator --replicas=1
-	@echo "Load test reset to default (USERS=5, replicas=1)."
+	@echo "Stopping Locust on $(LOADTEST_VM)..."; \
+	gcloud compute ssh $(LOADTEST_VM) \
+		--zone=$(ZONE) \
+		--project=$(GCP_PROJECT_ID) \
+		--tunnel-through-iap \
+		--command="pkill -f locust || true"
 
 backup-now:
-	kubectl create job --from=cronjob/db-backup db-backup-manual-$$(date +%Y%m%d%H%M%S)
-	kubectl get jobs -l app=db-backup
+	@set -e; for bank in $(BANKS); do \
+		echo "=== Triggering manual backup in $$bank ==="; \
+		kubectl create job -n $$bank --from=cronjob/db-backup db-backup-manual-$$bank-$$(date +%Y%m%d%H%M%S); \
+		kubectl get jobs -n $$bank -l app=db-backup; \
+	done
 
 clean:
-	-kubectl delete -f k8s-extras/hpa-frontend.yaml --ignore-not-found
-	-kubectl delete -f k8s-extras/hpa-ledgerwriter.yaml --ignore-not-found
-	-kubectl delete -f k8s-extras/backup-cronjob.yaml --ignore-not-found
-	-kubectl delete -f kubernetes-manifests/ --ignore-not-found
-	-kubectl delete -f extras/jwt/jwt-secret.yaml --ignore-not-found
+	@for bank in $(BANKS); do \
+		echo "=== Cleaning $$bank ==="; \
+		kubectl delete -n $$bank -f k8s-extras/capacity-test.yaml --ignore-not-found || true; \
+		sed 's/PROJECT_ID/$(GCP_PROJECT_ID)/g' k8s-extras/frontend-gke.yaml | kubectl delete -n $$bank -f - --ignore-not-found || true; \
+		kubectl delete -n $$bank -f k8s-extras/hpa-frontend.yaml --ignore-not-found || true; \
+		kubectl delete -n $$bank -f k8s-extras/hpa-ledgerwriter.yaml --ignore-not-found || true; \
+		sed 's/PROJECT_ID/$(GCP_PROJECT_ID)/g' k8s-extras/backup-cronjob.yaml | kubectl delete -n $$bank -f - --ignore-not-found || true; \
+		kubectl delete -n $$bank -f kubernetes-manifests/ --ignore-not-found || true; \
+		kubectl delete secret jwt-key -n $$bank --ignore-not-found || true; \
+		kubectl delete -f k8s-extras/banks/$$bank.yaml --ignore-not-found || true; \
+	done

@@ -105,5 +105,24 @@ spec:
       serviceAccount: bank-of-anthos
       serviceAccountName: default
       volumes:
-        - emptyDir: {}
-          name: postgresdb
+        - name: postgresdb
+          persistentVolumeClaim:
+            claimName: accounts-db-pvc
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    app: accounts-db
+    application: bank-of-anthos
+    environment: development
+    team: accounts
+    tier: db
+  name: accounts-db-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard-rwo
+  resources:
+    requests:
+      storage: 10Gi

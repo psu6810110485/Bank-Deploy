@@ -45,5 +45,5 @@ COPY . .
 # Ensure files are readable for non-root users
 RUN find . -type f -name '*' -exec chmod a+r '{}' ';'
 
-# Start server using gunicorn
-CMD gunicorn -b :$PORT --threads 4 --log-config logging.conf --log-level=$LOG_LEVEL "frontend:create_app()"
+# Start server using gunicorn (exec form expands $PORT/$LOG_LEVEL and forwards SIGTERM)
+CMD ["sh", "-c", "exec gunicorn -b :$PORT --threads 4 --log-config logging.conf --log-level=$LOG_LEVEL 'frontend:create_app()'"]
