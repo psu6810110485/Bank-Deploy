@@ -7,7 +7,7 @@
 |---|---|
 | Repository | <https://github.com/psu6810110485/Bank-Deploy> |
 | Branch หลักของทีม | `cloud-team` (ไม่ใช่ `main`) |
-| สถานะ ณ 1 ม.ค. 2570 | โค้ด Phase 1–4 เสร็จ (Phase 4 ยังไม่ apply), Phase 5–8 ยังไม่เริ่ม |
+| สถานะ ณ 1 ม.ค. 2570 | โค้ด Phase 1–4 และ Terraform ของ Phase 5, 7 เสร็จ (ตั้งแต่ Phase 3 ยังไม่ apply) |
 | รายงานความคืบหน้า | 29 ธ.ค. 2569 |
 | นำเสนอจริง | 4 ม.ค. 2570 |
 
@@ -66,9 +66,9 @@ Bank-Deploy/
 | 2 | Terraform, VPC, subnet | ✅ | ✅ สร้างแล้ว |
 | 3 | GKE, Artifact Registry | ✅ | ❌ ยังไม่ apply |
 | 4 | IAM, Workload Identity, ค่าตั้งต้นของ 2 ธนาคาร | ✅ | ❌ ยังไม่ apply |
-| 5 | Backup, Snapshot | ❌ | ❌ |
+| 5 | Backup, Snapshot | 🟡 Terraform เสร็จ เหลือ CronJob และดิสก์ถาวร | ❌ |
 | 6 | Pub/Sub, Alert, Cloud Function | ❌ | ❌ |
-| 7 | หน้าเว็บ image ของทีม, HPA, deploy 2 ธนาคาร, VM ยิงโหลด | ❌ | ❌ |
+| 7 | หน้าเว็บ image ของทีม, HPA, deploy 2 ธนาคาร, VM ยิงโหลด | 🟡 VM เสร็จ ที่เหลือยังไม่เริ่ม | ❌ |
 | 8 | โอนเงินข้ามธนาคาร (ทำถ้าทัน) | ❌ | ❌ |
 
 ก่อน Phase 2 ทีมเคยลอง deploy บน cluster ชั่วคราวชื่อ `bank-test` จนทั้ง 9 ส่วนทำงาน แล้วลบทิ้งเพื่อประหยัดเครดิต
@@ -82,7 +82,7 @@ Bank-Deploy/
 | **I** | docker | ✅ | build และรันหน้าเว็บบนเครื่องผ่านแล้ว | อาณกร |
 | | Cloud Build / Cloud Run | 🟡 | มี `cloudbuild.yaml` แต่ต้องรันจริงให้ขึ้น SUCCESS | ชินดนัย |
 | | cloud function | ❌ | สร้างตัวรับแจ้งเตือนจาก Pub/Sub | ชินดนัย |
-| | vm | ❌ | สร้าง VM `loadtest-vm` สำหรับยิงโหลด | พัสกร |
+| | vm | 🟡 | มีโค้ด `loadtest-vm` สำหรับยิงโหลดแล้ว ต้องเปิดใช้จริง | พัสกร |
 | | proxmox | ❌ | งานเสริม | พัสกร |
 | **II** | terraform | ✅ | `terraform-gke/` | พัสกร |
 | | yaml | ✅ | `kubernetes-manifests/`, `cloudbuild.yaml` | อาณกร |
@@ -325,7 +325,13 @@ make gke-auth GCP_PROJECT_ID="$PROJECT_ID"
 make deploy-gke GCP_PROJECT_ID="$PROJECT_ID"
 make status
 
-# 4. ยิงโหลดจาก VM เข้า Load Balancer ของ bank-a
+# 4. ผูกตาราง snapshot กับดิสก์ฐานข้อมูล แล้วสั่ง snapshot ทันที 1 รอบเพื่อเก็บหลักฐาน
+for DISK in $(gcloud compute disks list --filter="name~^pvc-" --format="value(name)"); do
+  gcloud compute disks add-resource-policies "$DISK" --zone=asia-southeast1-a --resource-policies=db-daily-snapshot
+  gcloud compute snapshots create "manual-${DISK: -12}-$(date +%H%M)" --source-disk="$DISK" --source-disk-zone=asia-southeast1-a
+done
+
+# 5. ยิงโหลดจาก VM เข้า Load Balancer ของ bank-a
 make loadtest GCP_PROJECT_ID="$PROJECT_ID"
 
 # ระหว่างยิง เปิดอีกแท็บดู pod และ node เพิ่ม
@@ -502,6 +508,7 @@ branch ของฉันคือ feat/member2-k8s-services แตกจาก 
      ทั้งสอง ConfigMap ใช้ชื่อ key ซ้ำกัน จึงห้ามโหลดรวมใน container เดียวด้วย envFrom
    - container หลักใช้ google/cloud-sdk:slim อัปโหลดไป gs://PROJECT_ID-db-backup/
      แยกโฟลเดอร์ตาม namespace (bank-a/ และ bank-b/) โดยอ่านชื่อ namespace ผ่าน fieldRef
+     ตั้งชื่อไฟล์ด้วยวันเวลาไม่ให้ซ้ำ เพราะสิทธิ์ที่ให้ไว้เขียนทับหรือลบไฟล์เดิมไม่ได้
      ใช้ gcloud storage cp โดยใช้ Workload Identity ไม่ใช้ไฟล์กุญแจ
    - ถ้า pg_dump ล้มเหลว Job ต้องล้มเหลวด้วย ห้ามอัปโหลดไฟล์ว่าง
 6. สร้าง k8s-extras/capacity-test.yaml เป็น Deployment ชื่อ capacity-test
@@ -622,8 +629,8 @@ branch ของฉันคือ feat/member3-cicd-observability แตกจ�
 - [x] แก้ `gke.tf` ให้ node ใช้ service account ของทีม
 - [x] สร้าง `k8s-extras/banks/bank-a.yaml` และ `bank-b.yaml` ตามชื่อกลาง
 - [x] แก้ `config.yaml` ให้เลิกผูกกับ service account ของ Google และย้าย `environment-config` ออก
-- [ ] เขียน `storage-backup.tf`: bucket ลบไฟล์เก่าใน 7 วัน, สิทธิ์ของ `db-backup` ในทั้ง 2 namespace, ตาราง snapshot
-- [ ] เขียน `loadtest-vm.tf`: VM ชื่อ `loadtest-vm` (resource ชื่อ `google_compute_instance.loadtest`) ติดตั้ง Locust และวาง `locustfile.py`, เปิด SSH เฉพาะผ่าน IAP
+- [x] เขียน `storage-backup.tf`: bucket ลบไฟล์เก่าใน 7 วัน, สิทธิ์ของ `db-backup` ในทั้ง 2 namespace, ตาราง snapshot
+- [x] เขียน `loadtest-vm.tf`: VM ชื่อ `loadtest-vm` (resource ชื่อ `google_compute_instance.loadtest`) ติดตั้ง Locust และวาง `locustfile.py`, เปิด SSH เฉพาะผ่าน IAP
 - [ ] ตรวจตอนเปิด cluster ว่า `make deploy-gke` สร้างกุญแจ JWT แยกให้แต่ละธนาคาร และไม่ใช้กุญแจสาธิตใน `extras/jwt/jwt-secret.yaml`
 - [ ] ผูกตาราง snapshot กับดิสก์ฐานข้อมูลหลังเปิด cluster และลบ snapshot เก่าหลังนำเสนอ
 - [ ] งานเสริมถ้ามีเวลา: ดึงไฟล์ backup มาเก็บที่ Proxmox เพื่อแสดง Hybrid Cloud
