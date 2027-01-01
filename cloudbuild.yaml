@@ -1,12 +1,14 @@
 # Cloud Team — Google Cloud Build CI/CD Pipeline
 # Builds the customized Bank of Anthos frontend image, pushes it to Artifact Registry,
-# and optionally rolls it out to the GKE cluster.
+# and optionally rolls it out to both bank-a and bank-b namespaces on GKE.
 #
 # Manual build + push only:
 #   gcloud builds submit --config=cloudbuild.yaml .
 #
 # Build + push + auto-deploy to GKE:
 #   gcloud builds submit --config=cloudbuild.yaml --substitutions=_DEPLOY_TO_GKE=true .
+
+serviceAccount: projects/$PROJECT_ID/serviceAccounts/cloudbuild-deployer@$PROJECT_ID.iam.gserviceaccount.com
 
 substitutions:
   _REGION: asia-southeast1
@@ -43,6 +45,7 @@ steps:
     args:
       - -ceu
       - |
+        set -euo pipefail
         if [ "${_DEPLOY_TO_GKE}" != "true" ]; then
           echo "Skipping GKE deployment (_DEPLOY_TO_GKE=${_DEPLOY_TO_GKE})."
           exit 0
@@ -50,9 +53,12 @@ steps:
         gcloud container clusters get-credentials "${_CLUSTER_NAME}" \
           --zone="${_ZONE}" \
           --project="$PROJECT_ID"
-        kubectl set image deployment/frontend \
-          front="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_IMAGE_NAME}:${BUILD_ID}"
-        kubectl rollout status deployment/frontend --timeout=180s
+        IMAGE="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_IMAGE_NAME}:${BUILD_ID}"
+        for NS in bank-a bank-b; do
+          echo "Deploying $${IMAGE} to namespace $${NS}..."
+          kubectl set image -n "$${NS}" deployment/frontend "front=$${IMAGE}"
+          kubectl rollout status -n "$${NS}" deployment/frontend --timeout=180s
+        done
 
 images:
   - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_IMAGE_NAME}:${BUILD_ID}
